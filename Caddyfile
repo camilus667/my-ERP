@@ -1,0 +1,26 @@
+{
+	auto_https off
+	log {
+		level WARN
+		format console {
+			time_format 15:04:05
+			time_local
+		}
+	}
+	servers {
+		protocols h1
+		trusted_proxies static 127.0.0.1/8 ::1
+	}
+}
+
+:8000 {
+	root * "D:/_ERP/Aureus/core/public"
+	encode zstd gzip
+
+	php_fastcgi 127.0.0.1:9001 127.0.0.1:9002 127.0.0.1:9003 127.0.0.1:9004 {
+		index index.php
+		lb_policy round_robin
+	}
+
+	file_server
+}

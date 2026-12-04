@@ -1,0 +1,79 @@
+@import "D:/_ERP/Aureus/core/node_modules/tailwindcss/index.css";
+@variant dark (&:where(.dark, .dark *));
+@source "../js";
+@source "../views";
+
+html, body {
+    height: 100%;
+    min-height: 100dvh;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
+/* Scrollbar sutil acorde al sistema principal */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+html.dark * {
+    scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+}
+
+html.dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.22);
+}
+
+html.dark *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.4);
+}
+
+.scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none !important;
+}
+.scrollbar-hide::-webkit-scrollbar {
+    display: none;
+}
+
+.pos-product-grid {
+    display: grid;
+    gap: 0.625rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 640px) {
+    .pos-product-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+@media (min-width: 1024px) {
+    .pos-product-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (min-width: 1280px) {
+    .pos-product-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+@media (min-width: 1650px) {
+    .pos-product-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}

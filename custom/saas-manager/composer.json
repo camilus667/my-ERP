@@ -1,0 +1,19 @@
+{
+    "name": "aureus/saas-manager",
+    "description": "SaaS Multi-Tenant & Super Admin Manager for Aureus ERP",
+    "type": "library",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Aureus\\SaasManager\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Aureus\\SaasManager\\SaasManagerServiceProvider",
+                "Aureus\\SaasManager\\Filament\\SuperAdminPanelProvider"
+            ]
+        }
+    }
+}

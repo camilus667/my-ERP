@@ -1,0 +1,24 @@
+# Configuración privada
+.env
+.env.*
+!.env.example
+
+# Bases de datos locales y respaldos
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+/backups/
+
+# Logs y archivos de Windows
+*.log
+Thumbs.db
+Desktop.ini
+
+# Dependencias y archivos generados
+node_modules/
+vendor/
+__pycache__/
+.venv/
