@@ -8,10 +8,12 @@
     @if(!empty($favicon))
     <link rel="icon" href="{{ $favicon }}">
     @endif
+    <link rel="stylesheet" href="/fonts/filament/filament/inter/index.css">
     <link rel="stylesheet" href="/pos-modern/assets/app.css?v={{ $assetVersion }}">
     @if(!empty($cssVariables))
     <style>
         :root {
+            --pos-font-family: 'Inter Variable';
             {!! $cssVariables !!}
         }
     </style>

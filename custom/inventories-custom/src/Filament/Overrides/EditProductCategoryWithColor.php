@@ -1,30 +1,47 @@
 <?php
 
-namespace Aureus\PosModern\Filament\Overrides;
+namespace Aureus\InventoriesCustom\Filament\Overrides;
 
 use Aureus\PosModern\Models\PosModernCategoryColor;
-use Filament\Forms\Components\ColorPicker;
-use Filament\Schemas\Components\Section;
+use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Webkul\Inventory\Filament\Clusters\Configurations\Resources\ProductCategoryResource\Pages\EditProductCategory;
 
 class EditProductCategoryWithColor extends EditProductCategory
 {
+    use ConfiguresProductCategoryForm;
+
+    public function getTitle(): string
+    {
+        return 'Editar';
+    }
+
     public function form(Schema $schema): Schema
     {
-        $schema = parent::form($schema);
+        return $this->applyCompactCategoryForm(parent::form($schema));
+    }
 
-        $components = $schema->getComponents();
-        $components[] = Section::make('Color en POS')
-            ->schema([
-                ColorPicker::make('pos_color')
-                    ->label('Color representativo (RGB)')
-                    ->rgb()
-                    ->helperText('Este color se aplicará al chip de esta categoría en el POS Moderno con contraste automático.')
-                    ->dehydrated(false),
-            ]);
+    protected function getFormActions(): array
+    {
+        return [];
+    }
 
-        return $schema->components($components);
+    protected function getHeaderActions(): array
+    {
+        return array_merge(
+            [
+                Action::make('saveTop')
+                    ->label('Guardar')
+                    ->icon('heroicon-o-check')
+                    ->color('primary')
+                    ->action('save'),
+                Action::make('cancelTop')
+                    ->label('Cancelar')
+                    ->color('gray')
+                    ->url(fn (): string => static::getResource()::getUrl('index')),
+            ],
+            parent::getHeaderActions()
+        );
     }
 
     protected function mutateFormDataBeforeFill(array $data): array

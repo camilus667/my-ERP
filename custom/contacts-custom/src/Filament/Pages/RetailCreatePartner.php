@@ -1,8 +1,8 @@
 <?php
 
-namespace Aureus\SaasManager\Filament\Tenant\Pages;
+namespace Aureus\ContactsCustom\Filament\Pages;
 
-use Aureus\SaasManager\Filament\Tenant\Schemas\RetailPartnerForm;
+use Aureus\ContactsCustom\Filament\Schemas\RetailPartnerForm;
 use Aureus\SaasManager\Services\SettingsVisibilityService;
 use Filament\Schemas\Schema;
 use Webkul\Contact\Filament\Resources\PartnerResource\Pages\CreatePartner as ContactCreatePartner;

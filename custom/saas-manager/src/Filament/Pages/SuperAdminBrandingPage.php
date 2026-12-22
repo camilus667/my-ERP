@@ -6,11 +6,15 @@ use Aureus\SaasManager\SaasManagerServiceProvider;
 use Aureus\SaasManager\Services\BrandingService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
@@ -35,34 +39,80 @@ class SuperAdminBrandingPage extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(BrandingService::getColors());
+        $this->form->fill(BrandingService::getBranding());
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                Section::make('Colores de marca')
-                    ->description('Define los colores del panel Super Admin y aplícalos a tus empresas.')
-                    ->columns(3)
-                    ->schema([
-                        ColorPicker::make('primary_color')->label('Primario')->hexColor()->live(onBlur: true),
-                        ColorPicker::make('gray_color')->label('Gris')->hexColor()->live(onBlur: true),
-                        ColorPicker::make('danger_color')->label('Peligro')->hexColor()->live(onBlur: true),
-                        ColorPicker::make('info_color')->label('Información')->hexColor()->live(onBlur: true),
-                        ColorPicker::make('success_color')->label('Éxito')->hexColor()->live(onBlur: true),
-                        ColorPicker::make('warning_color')->label('Advertencia')->hexColor()->live(onBlur: true),
-                    ]),
+                Tabs::make('branding')
+                    ->columnSpanFull()
+                    ->tabs([
+                        Tab::make('Colores de marca')
+                            ->icon('heroicon-o-swatch')
+                            ->schema([
+                                Section::make('Colores de marca')
+                                    ->description('Define los colores del panel Super Admin y aplícalos a tus empresas.')
+                                    ->columns(3)
+                                    ->schema([
+                                        ColorPicker::make('primary_color')->label('Primario')->hexColor()->live(onBlur: true),
+                                        ColorPicker::make('gray_color')->label('Gris')->hexColor()->live(onBlur: true),
+                                        ColorPicker::make('danger_color')->label('Peligro')->hexColor()->live(onBlur: true),
+                                        ColorPicker::make('info_color')->label('Información')->hexColor()->live(onBlur: true),
+                                        ColorPicker::make('success_color')->label('Éxito')->hexColor()->live(onBlur: true),
+                                        ColorPicker::make('warning_color')->label('Advertencia')->hexColor()->live(onBlur: true),
+                                    ]),
 
-                Section::make('Paletas de colores sugeridas')
-                    ->description('Elige entre las paletas prediseñadas o personaliza la tuya.')
-                    ->schema([
-                        View::make('support::filament.clusters.settings.pages.branding-palettes')
-                            ->viewData(fn (): array => [
-                                'palettes' => $this->getPalettes(),
-                                'selected' => $this->detectSelectedPalette(),
-                            ])
-                            ->columnSpanFull(),
+                                Section::make('Paletas de colores sugeridas')
+                                    ->description('Elige entre las paletas prediseñadas o personaliza la tuya.')
+                                    ->schema([
+                                        View::make('support::filament.clusters.settings.pages.branding-palettes')
+                                            ->viewData(fn (): array => [
+                                                'palettes' => $this->getPalettes(),
+                                                'selected' => $this->detectSelectedPalette(),
+                                            ])
+                                            ->columnSpanFull(),
+                                    ]),
+                            ]),
+
+                        Tab::make('Logotipo y favicon')
+                            ->icon('heroicon-o-photo')
+                            ->schema([
+                                Section::make('Logotipo y favicon')
+                                    ->description('Sube los logotipos y el favicon del panel Super Admin.')
+                                    ->columns(2)
+                                    ->schema([
+                                        FileUpload::make('light_logo')
+                                            ->label('Logotipo (modo claro)')
+                                            ->image()
+                                            ->acceptedFileTypes(['image/*'])
+                                            ->disk('public')
+                                            ->directory('branding')
+                                            ->visibility('public'),
+
+                                        FileUpload::make('dark_logo')
+                                            ->label('Logotipo (modo oscuro)')
+                                            ->image()
+                                            ->acceptedFileTypes(['image/*'])
+                                            ->disk('public')
+                                            ->directory('branding')
+                                            ->visibility('public'),
+
+                                        FileUpload::make('favicon')
+                                            ->label('Favicon')
+                                            ->image()
+                                            ->acceptedFileTypes(['image/*'])
+                                            ->disk('public')
+                                            ->directory('branding')
+                                            ->visibility('public'),
+
+                                        TextInput::make('logo_height')
+                                            ->label('Altura del logotipo')
+                                            ->placeholder('2rem')
+                                            ->helperText('Ej. 2rem, 2.5rem o 36px'),
+                                    ]),
+                            ]),
                     ]),
             ])
             ->statePath('data');
@@ -92,12 +142,12 @@ class SuperAdminBrandingPage extends Page implements HasForms
                 ->modalHeading('Aplicar colores a todas las empresas activas')
                 ->modalDescription('Se guardarán estos colores en Super Admin y en cada empresa activa.')
                 ->action(function (): void {
-                    $colors = $this->form->getState();
-                    BrandingService::saveColors($colors);
-                    $count = BrandingService::applyToAllTenants($colors);
+                    $state = $this->form->getState();
+                    BrandingService::saveBranding($state);
+                    $count = BrandingService::applyToAllTenants($state);
 
                     Notification::make()
-                        ->title('Colores aplicados')
+                        ->title('Marca aplicada')
                         ->body("Actualizado en Super Admin y {$count} empresas activas.")
                         ->success()
                         ->send();
@@ -115,12 +165,12 @@ class SuperAdminBrandingPage extends Page implements HasForms
 
     public function save(): void
     {
-        $colors = $this->form->getState();
-        BrandingService::saveColors($colors);
+        $state = $this->form->getState();
+        BrandingService::saveBranding($state);
 
         Notification::make()
             ->title('Marca actualizada')
-            ->body('Los colores de Super Admin se guardaron correctamente.')
+            ->body('Los colores y logotipos de Super Admin se guardaron correctamente.')
             ->success()
             ->send();
 

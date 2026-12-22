@@ -17,8 +17,8 @@ defineEmits(['close']);
             <h2 class="mt-3 text-lg font-bold">
                 {{ result.kind === 'quotation' ? 'Cotización Guardada' : '¡Venta Completada!' }}
             </h2>
-            <p class="mt-1 font-mono text-sm font-semibold text-blue-600 dark:text-blue-400">{{ result.reference }}</p>
-            <p class="mt-3 font-mono text-3xl font-extrabold tabular-nums">{{ formatMoney(result.total) }}</p>
+            <p class="mt-1 tabular-nums text-sm font-semibold text-blue-600 dark:text-blue-400">{{ result.reference }}</p>
+            <p class="mt-3 tabular-nums text-3xl font-extrabold tabular-nums">{{ formatMoney(result.total) }}</p>
 
             <div class="mt-6 flex flex-col gap-2">
                 <a

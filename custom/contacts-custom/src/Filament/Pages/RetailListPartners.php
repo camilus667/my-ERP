@@ -1,6 +1,6 @@
 <?php
 
-namespace Aureus\SaasManager\Filament\Tenant\Pages;
+namespace Aureus\ContactsCustom\Filament\Pages;
 
 use Aureus\SaasManager\Services\SettingsVisibilityService;
 use Filament\Actions\ActionGroup;

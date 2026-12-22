@@ -8,7 +8,9 @@ use Aureus\PosModern\Models\PosModernSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Webkul\PointOfSale\Models\Config;
 use Webkul\PointOfSale\Support\PosAccess;
 use Webkul\Product\Models\Category as ProductCategory;
@@ -64,6 +66,30 @@ class PosModernBootController extends Controller
                 'color'     => $colorMap[$cat->id] ?? null,
             ]);
 
+        $hasAttrSettings = Schema::hasTable('pos_modern_attribute_settings');
+
+        $attributeValueMetaQuery = DB::table('products_product_attribute_values as pav')
+            ->join('products_attributes as a', 'a.id', '=', 'pav.attribute_id')
+            ->join('products_attribute_options as o', 'o.id', '=', 'pav.attribute_option_id');
+
+        if ($hasAttrSettings) {
+            $attributeValueMetaQuery->leftJoin('pos_modern_attribute_settings as pmas', 'pmas.attribute_id', '=', 'a.id');
+        }
+
+        $attributeValueMeta = $attributeValueMetaQuery
+            ->select([
+                'pav.id',
+                'a.name as attr_name',
+                'a.sort as attr_sort',
+                'o.name as opt_name',
+                'o.sort as opt_sort',
+                $hasAttrSettings
+                    ? DB::raw('COALESCE(pmas.manual_order, false) as manual_order')
+                    : DB::raw('false as manual_order'),
+            ])
+            ->get()
+            ->keyBy('id');
+
         return response()->json([
             'config_id' => $config->id,
             'settings'  => [
@@ -78,6 +104,7 @@ class PosModernBootController extends Controller
             'discounts'            => $discounts,
             'system_categories'    => $systemCategories,
             'product_category_map' => $productCategoryMap,
+            'attribute_value_meta' => $attributeValueMeta,
         ]);
     }
 

@@ -19,6 +19,9 @@ Route::middleware($posModernMiddleware)
     ->group(function (): void {
         Route::get('pos-modern', [PosModernTerminalController::class, 'index'])->name('pos-modern.terminal');
         Route::get('pos-modern/assets/{file}', [PosModernTerminalController::class, 'asset'])->name('pos-modern.asset');
+        Route::get('pos-modern/media/{path}', [PosModernTerminalController::class, 'media'])
+            ->where('path', '.*')
+            ->name('pos-modern.media');
     });
 
 Route::name('pos-modern.api.')

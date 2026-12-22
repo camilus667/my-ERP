@@ -1,6 +1,6 @@
 <?php
 
-namespace Aureus\SaasManager\Filament\Tenant\Schemas;
+namespace Aureus\ContactsCustom\Filament\Schemas;
 
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;

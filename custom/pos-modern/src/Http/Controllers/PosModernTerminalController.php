@@ -54,6 +54,28 @@ class PosModernTerminalController extends Controller
         ]);
     }
 
+    public function media(string $path): \Symfony\Component\HttpFoundation\Response
+    {
+        $clean = ltrim(str_replace(['..', '\\'], ['', '/'], $path), '/');
+        if ($clean === '') {
+            abort(404);
+        }
+
+        if (Storage::disk('public')->exists($clean)) {
+            $fullPath = Storage::disk('public')->path($clean);
+            if (is_file($fullPath)) {
+                return response()->file($fullPath);
+            }
+        }
+
+        $publicFallback = public_path('storage/' . $clean);
+        if (is_file($publicFallback)) {
+            return response()->file($publicFallback);
+        }
+
+        abort(404);
+    }
+
     protected function resolveBranding(): array
     {
         $defaults = class_exists(BrandingService::class)
@@ -92,28 +114,30 @@ class PosModernTerminalController extends Controller
         } catch (\Throwable) {
         }
 
-        // Fallback to active company's partner avatar (same as SaasManagerServiceProvider)
-        if (! $lightLogo && ! $darkLogo) {
-            try {
-                $companyLogo = DB::table('companies')
-                    ->join('partners_partners', 'companies.partner_id', '=', 'partners_partners.id')
-                    ->whereNotNull('partners_partners.avatar')
-                    ->orderBy('companies.id')
-                    ->value('partners_partners.avatar');
+        // Prioritize the tenant company's own logo (Mi Empresa -> Marca y contacto -> Logotipo)
+        $companyLogoUrl = null;
+        try {
+            $companyLogo = DB::table('companies')
+                ->join('partners_partners', 'companies.partner_id', '=', 'partners_partners.id')
+                ->whereNotNull('partners_partners.avatar')
+                ->orderBy('companies.id')
+                ->value('partners_partners.avatar');
 
-                if ($companyLogo) {
-                    $clean = ltrim($companyLogo, '/');
-                    if (Storage::disk('public')->exists($clean)) {
-                        $lightLogo = Storage::disk('public')->url($clean);
-                    } elseif (is_file(public_path('storage/' . $clean))) {
-                        $lightLogo = asset('storage/' . $clean);
-                    }
+            if ($companyLogo) {
+                $clean = ltrim($companyLogo, '/');
+                if (Storage::disk('public')->exists($clean)) {
+                    $companyLogoUrl = Storage::disk('public')->url($clean);
+                } elseif (is_file(public_path('storage/' . $clean))) {
+                    $companyLogoUrl = asset('storage/' . $clean);
                 }
-            } catch (\Throwable) {
             }
+        } catch (\Throwable) {
         }
 
-        if (! $lightLogo && ! $darkLogo && is_file(public_path('images/logo.svg'))) {
+        if ($companyLogoUrl) {
+            $lightLogo = $companyLogoUrl;
+            $darkLogo = $companyLogoUrl;
+        } elseif (! $lightLogo && ! $darkLogo && is_file(public_path('images/logo.svg'))) {
             $lightLogo = asset('images/logo.svg');
         }
 

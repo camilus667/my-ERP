@@ -5,9 +5,6 @@ namespace Aureus\SaasManager;
 use Aureus\SaasManager\Console\Commands\CreateSuperAdminCommand;
 use Aureus\SaasManager\Console\Commands\MigrateTenantsCommand;
 use Aureus\SaasManager\Filament\Tenant\Pages\MyCompanyPage;
-use Aureus\SaasManager\Filament\Tenant\Pages\RetailCreatePartner;
-use Aureus\SaasManager\Filament\Tenant\Pages\RetailEditPartner;
-use Aureus\SaasManager\Filament\Tenant\Pages\RetailListPartners;
 use Aureus\SaasManager\Http\Controllers\CentralLoginController;
 use Aureus\SaasManager\Http\Controllers\ImpersonationController;
 use Aureus\SaasManager\Http\Middleware\IdentifyTenant;
@@ -18,6 +15,7 @@ use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Panel;
+use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\Column;
@@ -40,27 +38,50 @@ use Livewire\Livewire;
 
 class SaasManagerServiceProvider extends ServiceProvider
 {
+    protected function registerCustomModuleAutoloaders(): void
+    {
+        $map = [
+            'Aureus\\InventoriesCustom\\' => __DIR__ . '/../../inventories-custom/src/',
+            'Aureus\\ContactsCustom\\'    => __DIR__ . '/../../contacts-custom/src/',
+        ];
+
+        spl_autoload_register(static function (string $class) use ($map): void {
+            foreach ($map as $prefix => $baseDir) {
+                if (str_starts_with($class, $prefix)) {
+                    $relative = str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+                    $file = $baseDir . $relative;
+                    if (is_file($file)) {
+                        require_once $file;
+                    }
+
+                    return;
+                }
+            }
+        });
+    }
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/saas.php', 'saas');
+
+        $this->registerCustomModuleAutoloaders();
+
+        if (class_exists(\Aureus\InventoriesCustom\InventoriesCustomServiceProvider::class)) {
+            $this->app->register(\Aureus\InventoriesCustom\InventoriesCustomServiceProvider::class);
+        }
+
+        if (class_exists(\Aureus\ContactsCustom\ContactsCustomServiceProvider::class)) {
+            $this->app->register(\Aureus\ContactsCustom\ContactsCustomServiceProvider::class);
+        }
 
         if (class_exists(\Aureus\PosModern\PosModernServiceProvider::class)) {
             $this->app->register(\Aureus\PosModern\PosModernServiceProvider::class);
         }
 
-        // Simplificar pestañas y formulario de Contactos para empresas retail
-        if (class_exists(\Webkul\Contact\Filament\Resources\PartnerResource\Pages\ListPartners::class)) {
+        if (class_exists(\Webkul\Support\Filament\Resources\CurrencyResource\Pages\EditCurrency::class)) {
             $this->app->bind(
-                \Webkul\Contact\Filament\Resources\PartnerResource\Pages\ListPartners::class,
-                RetailListPartners::class,
-            );
-            $this->app->bind(
-                \Webkul\Contact\Filament\Resources\PartnerResource\Pages\CreatePartner::class,
-                RetailCreatePartner::class,
-            );
-            $this->app->bind(
-                \Webkul\Contact\Filament\Resources\PartnerResource\Pages\EditPartner::class,
-                RetailEditPartner::class,
+                \Webkul\Support\Filament\Resources\CurrencyResource\Pages\EditCurrency::class,
+                \Aureus\SaasManager\Filament\Overrides\EditCurrencyClean::class,
             );
         }
 
@@ -96,6 +117,14 @@ class SaasManagerServiceProvider extends ServiceProvider
 
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
         $this->loadViewsFrom(__DIR__ . '/../resources/views', 'saas-manager');
+
+        $this->app->booted(function (): void {
+            $translator = $this->app->make('translator');
+            $translator->load('*', 'validation', 'es');
+            $translator->addLines([
+                'validation.min.array' => 'El campo :attribute debe tener al menos :min elementos.',
+            ], 'es');
+        });
 
         // Inyectar estilos personalizados en el panel sin modificar el core
         FilamentView::registerRenderHook(
@@ -188,6 +217,10 @@ class SaasManagerServiceProvider extends ServiceProvider
             PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE,
             fn () => view('saas-manager::default-columns-button'),
         );
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::RESOURCE_PAGES_MANAGE_RELATED_RECORDS_TABLE_BEFORE,
+            fn () => view('saas-manager::default-columns-button'),
+        );
 
         // Persistir orden y visibilidad de columnas por empresa (y fallback al Default Global de Empresa Base)
         Livewire::listen('call', function ($component, $method) {
@@ -241,6 +274,504 @@ class SaasManagerServiceProvider extends ServiceProvider
             return null;
         });
 
+        // Alinear título y breadcrumbs en la misma fila en todas las pantallas (posición fija del breadcrumb)
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::HEAD_END,
+            static fn (): HtmlString => new HtmlString(<<<'HTML'
+<style>
+@media (min-width: 640px) {
+    .fi-header {
+        align-items: center !important;
+        gap: 1rem !important;
+    }
+    .fi-header > div:first-child {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 0.75rem !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+    }
+    .fi-header .fi-header-heading {
+        order: 1 !important;
+        margin: 0 !important;
+        flex: 0 0 auto !important;
+        max-width: 420px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .fi-header .fi-breadcrumbs {
+        order: 2 !important;
+        margin: 0 !important;
+        padding-left: 0.75rem !important;
+        border-left: 1px solid rgba(148, 163, 184, 0.28) !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+    .fi-header .fi-breadcrumbs-list {
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+    }
+    .fi-header .fi-header-actions-ctn {
+        flex: 0 0 auto !important;
+    }
+}
+/* Compactar altura de filas (~5.5px menos) en todas las tablas */
+.fi-ta-table tbody td.fi-ta-cell {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    height: auto !important;
+}
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-col,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-col-wrp,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-text,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-icon,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-image,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-color,
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-actions {
+    padding-top: 0.29rem !important;
+    padding-bottom: 0.29rem !important;
+    min-height: 0 !important;
+}
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-color {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-color-item {
+    height: 1.25rem !important;
+    width: 1.25rem !important;
+    border-radius: 0.3rem !important;
+}
+.fi-ta-table tbody td.fi-ta-cell > a,
+.fi-ta-table tbody td.fi-ta-cell > div {
+    padding-top: 0.16rem !important;
+    padding-bottom: 0.16rem !important;
+}
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-image img {
+    height: 1.78rem !important;
+    width: 1.78rem !important;
+}
+.fi-ta-table tbody td.fi-ta-selection-cell,
+.fi-ta-table tbody td.fi-ta-actions-cell {
+    padding-top: 0.22rem !important;
+    padding-bottom: 0.22rem !important;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    width: 1% !important;
+}
+.fi-ta-table thead th.fi-ta-selection-cell,
+.fi-ta-table thead th.fi-ta-actions-cell {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    width: 1% !important;
+}
+.fi-ta-table thead th.fi-ta-header-cell:not(.fi-ta-selection-cell),
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-text,
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-icon,
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-image,
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-color,
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-col,
+.fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-col-wrp {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+.fi-ta-table thead th.fi-align-center .fi-ta-header-cell-sort-btn,
+.fi-ta-table thead th.fi-align-center > div,
+.fi-ta-table thead th.fi-align-center > span {
+    justify-content: center !important;
+    width: auto !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+.fi-ta-table {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+.fi-ta-table thead th.fi-ta-header-cell .fi-ta-header-cell-label,
+.fi-ta-table thead th.fi-ta-header-cell-sort-btn {
+    white-space: nowrap !important;
+}
+.fi-ta-table tbody td.fi-ta-cell .fi-ta-actions,
+.fi-ta-table tbody .fi-ta-actions {
+    gap: 0.25rem !important;
+}
+.fi-ta-table tbody td.fi-ta-cell.fi-align-center .fi-ta-text,
+.fi-ta-table tbody td.fi-ta-cell.fi-align-center .fi-ta-col,
+.fi-ta-table tbody td.fi-ta-cell.fi-align-center .fi-ta-image {
+    justify-content: center !important;
+    text-align: center !important;
+}
+@media (min-width: 1100px) {
+    .fi-ta-content-ctn {
+        overflow-x: hidden !important;
+    }
+}
+/* Jerarquía visual clara en vistas de detalle / Infolist (Ver) */
+.fi-in-entry-label,
+.fi-in-entry-wrp-label,
+.fi-in-entry-wrp dt {
+    font-size: 0.7rem !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.045em !important;
+    color: #64748b !important;
+}
+.dark .fi-in-entry-label,
+.dark .fi-in-entry-wrp-label,
+.dark .fi-in-entry-wrp dt {
+    color: #94a3b8 !important;
+}
+.fi-in-entry-content,
+.fi-in-entry-wrp dd,
+.fi-in-text {
+    font-size: 0.9rem !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+}
+.dark .fi-in-entry-content,
+.dark .fi-in-entry-wrp dd,
+.dark .fi-in-text {
+    color: #f1f5f9 !important;
+}
+/* Fila Tipo | Categoría en Editar/Crear producto: Tipo compacto y Categoría con ancho restante */
+.prod-type-cat-row {
+    grid-template-columns: 124px minmax(0, 1fr) !important;
+}
+.prod-type-cat-row > * {
+    min-width: 0 !important;
+}
+.prod-type-cat-row .fi-input-wrp-suffix,
+.prod-type-cat-row .fi-input-wrp-actions {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+.prod-type-cat-row .fi-input-wrp-suffix button,
+.prod-type-cat-row .fi-input-wrp-actions button {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    min-width: 28px !important;
+}
+.prod-type-cat-row .fi-select-input-value-label,
+.prod-type-cat-row .fi-select-input-btn span,
+.prod-type-cat-row .choices__item {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+/* Compactar bloque de Imagen en Editar/Crear producto (varias por fila + zoom) */
+.prod-compact-image .filepond--root {
+    margin-bottom: 0 !important;
+}
+.prod-compact-image .filepond--drop-label {
+    min-height: 2.25rem !important;
+}
+.prod-compact-image .filepond--drop-label label {
+    padding: 0.35rem 0.5rem !important;
+    font-size: 0.78rem !important;
+}
+.prod-compact-image .filepond--list {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 0.5rem !important;
+    padding: 0.25rem 0 !important;
+}
+.prod-compact-image .filepond--item {
+    position: relative !important;
+    transform: none !important;
+    width: calc(33.333% - 0.35rem) !important;
+    height: 110px !important;
+    margin: 0 !important;
+}
+.prod-compact-image .filepond--file-info {
+    display: none !important;
+}
+.prod-compact-image .filepond--image-preview-wrapper {
+    cursor: zoom-in !important;
+}
+.prod-compact-image .filepond--action-remove-item,
+.prod-compact-image .filepond--action-process-item {
+    transform: scale(0.85) !important;
+}
+.prod-compact-image .filepond--image-preview-overlay {
+    opacity: 0.35 !important;
+}
+/* === Adaptabilidad global para Tabletas y Móviles === */
+@media (max-width: 1023px) {
+    .fi-header {
+        flex-wrap: wrap !important;
+        gap: 0.65rem !important;
+    }
+    .fi-header > div:first-child {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }
+    .fi-header .fi-header-actions-ctn,
+    .fi-header .fi-ac {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 0.4rem !important;
+        width: 100% !important;
+    }
+    .fi-tabs {
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: thin !important;
+        max-width: 100% !important;
+    }
+    .fi-tabs > * {
+        flex-shrink: 0 !important;
+    }
+    .fi-ta-content-ctn,
+    .fi-ta-content {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        max-width: 100% !important;
+    }
+    .fi-ta-header-toolbar {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+    .fi-ta-search-field {
+        flex: 1 1 180px !important;
+        min-width: 0 !important;
+    }
+    .fi-ta-table tbody td.fi-ta-cell .fi-ta-text,
+    .fi-ta-table thead th.fi-ta-header-cell {
+        font-size: 0.8125rem !important;
+    }
+}
+@media (max-width: 639px) {
+    .fi-header > div:first-child {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 0.25rem !important;
+    }
+    .fi-header .fi-header-heading {
+        font-size: 1.25rem !important;
+        line-height: 1.5rem !important;
+        max-width: 100% !important;
+        white-space: normal !important;
+    }
+    .fi-header .fi-breadcrumbs {
+        border-left: none !important;
+        padding-left: 0 !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+    .fi-header .fi-breadcrumbs-list {
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+    }
+    .fi-header .fi-header-actions-ctn .fi-btn {
+        font-size: 0.78rem !important;
+        padding: 0.4rem 0.65rem !important;
+    }
+    .fi-section-content-ctn > .fi-section-content {
+        padding: 0.75rem !important;
+    }
+    .fi-ta-table {
+        font-size: 0.78rem !important;
+    }
+    .fi-ta-table tbody td.fi-ta-cell .fi-ta-image img {
+        height: 1.5rem !important;
+        width: 1.5rem !important;
+    }
+    .fi-ta-pagination {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+        justify-content: center !important;
+    }
+    .prod-compact-image .filepond--item {
+        width: calc(50% - 0.25rem) !important;
+        height: 96px !important;
+    }
+    .fi-modal-window {
+        max-width: calc(100vw - 1rem) !important;
+        width: calc(100vw - 1rem) !important;
+        margin: 0.5rem !important;
+        max-height: 90dvh !important;
+    }
+    .fi-modal-content {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+    .fi-modal-footer-actions {
+        flex-wrap: wrap !important;
+        gap: 0.4rem !important;
+    }
+    .fi-sub-navigation-sidebar,
+    .fi-page-sub-navigation-sidebar-ctn {
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+}
+@media (max-width: 479px) {
+    .prod-type-cat-row {
+        grid-template-columns: 1fr !important;
+    }
+}
+</style>
+HTML),
+        );
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            static fn () => new HtmlString(<<<'HTML'
+<script>
+(function () {
+    const exactMap = {
+        'Configurations': 'Configuraciones',
+        'Configuration': 'Configuración',
+        'Products': 'Productos',
+        'Product': 'Producto',
+        'Operations': 'Operaciones',
+        'Operation': 'Operación',
+        'Reporting': 'Informes',
+        'Reportings': 'Informes',
+        'Plugin Settings': 'Ajustes del módulo',
+        'PluginSettings': 'Ajustes del módulo',
+        'Settings': 'Ajustes',
+        'Orders': 'Pedidos',
+        'Order': 'Pedido',
+        'Customers': 'Clientes',
+        'Customer': 'Cliente',
+        'Vendors': 'Proveedores',
+        'Vendor': 'Proveedor',
+        'Accounting': 'Contabilidad',
+        'To Invoice': 'Por facturar',
+        'Maintenance': 'Mantenimiento',
+        'Applications': 'Postulaciones',
+        'Management': 'Gestión',
+        'My Time': 'Mi tiempo',
+        'Overview': 'Resumen',
+        'Account': 'Cuenta',
+        'Warehouses': 'Almacenes',
+        'Warehouse': 'Almacén',
+        'Categories': 'Categorías',
+        'Category': 'Categoría',
+        'Product Categories': 'Categorías',
+        'Attributes': 'Atributos',
+        'Attribute': 'Atributo',
+        'Product Attributes': 'Atributos',
+        'Packagings': 'Empaques',
+        'Packaging': 'Empaque',
+        'Locations': 'Ubicaciones',
+        'Location': 'Ubicación',
+        'Operation Types': 'Tipos de operación',
+        'Operation Type': 'Tipo de operación',
+        'Package Types': 'Tipos de paquete',
+        'Package Type': 'Tipo de paquete',
+        'Putaway Rules': 'Reglas de almacenamiento',
+        'Putaway Rule': 'Regla de almacenamiento',
+        'Routes': 'Rutas',
+        'Route': 'Ruta',
+        'Rules': 'Reglas',
+        'Rule': 'Regla',
+        'Storage Categories': 'Categorías de almacenamiento',
+        'Storage Category': 'Categoría de almacenamiento',
+        'Deliveries': 'Entregas',
+        'Delivery': 'Entrega',
+        'Dropships': 'Envíos directos',
+        'Dropship': 'Envío directo',
+        'Internals': 'Transferencias internas',
+        'Internal': 'Interno',
+        'Quantities': 'Cantidades',
+        'Quantity': 'Cantidad',
+        'Receipts': 'Recepciones',
+        'Receipt': 'Recepción',
+        'Replenishments': 'Reposiciones',
+        'Replenishment': 'Reposición',
+        'Scraps': 'Desechos',
+        'Scrap': 'Desecho',
+        'Lots': 'Lotes',
+        'Lot': 'Lote',
+        'Packages': 'Paquetes',
+        'Package': 'Paquete',
+        'Moves': 'Movimientos',
+        'Move': 'Movimiento',
+        'Variants': 'Variantes',
+        'Variant': 'Variante',
+        'Manage Variants': 'Variantes',
+        'Manage Attributes': 'Atributos',
+        'Goods': 'Productos',
+        'Service': 'Servicio',
+        'Services': 'Servicios',
+        'Consumable': 'Consumibles',
+        'Expenses': 'Gastos',
+        'Saleable': 'Vendibles',
+        'Reference': 'Código',
+    };
+
+    const translateNode = (el) => {
+        if (!el || !el.childNodes) return;
+        for (const node of el.childNodes) {
+            if (node.nodeType !== Node.TEXT_NODE) continue;
+            const raw = node.nodeValue || '';
+            const trimmed = raw.trim();
+            if (!trimmed) continue;
+            if (exactMap[trimmed]) {
+                node.nodeValue = raw.replace(trimmed, exactMap[trimmed]);
+                continue;
+            }
+            if (trimmed.includes('Administrar Variants')) {
+                node.nodeValue = raw.replace('Administrar Variants', 'Administrar Variantes');
+            } else if (trimmed.includes('Vista de Variants')) {
+                node.nodeValue = raw.replace('Vista de Variants', 'Vista de Variantes');
+            }
+        }
+    };
+
+    const applyTranslations = () => {
+        document.querySelectorAll(
+            '.fi-breadcrumbs a, .fi-breadcrumbs span, .fi-header-heading, .fi-modal-heading, .fi-sidebar-item-label, .fi-topbar-item-label'
+        ).forEach(translateNode);
+    };
+
+    let scheduled = false;
+    const schedule = () => {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(() => {
+            scheduled = false;
+            applyTranslations();
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', applyTranslations);
+    document.addEventListener('livewire:navigated', applyTranslations);
+    document.addEventListener('livewire:init', () => {
+        if (window.Livewire && typeof window.Livewire.hook === 'function') {
+            window.Livewire.hook('morph.updated', schedule);
+        }
+    });
+
+    const observer = new MutationObserver(schedule);
+    if (document.body) {
+        observer.observe(document.body, { childList: true, subtree: true });
+        applyTranslations();
+    } else {
+        document.addEventListener('DOMContentLoaded', () => {
+            observer.observe(document.body, { childList: true, subtree: true });
+        });
+    }
+})();
+</script>
+HTML),
+        );
+
         // Limpiar celdas numéricas de Productos (quitar US$/Units de celdas y mostrar moneda dinámica en el título)
         Livewire::listen('render', function ($component): void {
             if (
@@ -277,41 +808,123 @@ class SaasManagerServiceProvider extends ServiceProvider
                 }
 
                 $table = $component->getTable();
-                if (! is_a($table->getModel(), \Webkul\Product\Models\Product::class, true)) {
-                    return;
-                }
 
-                $currencyCode = null;
+                $currency = null;
                 if (class_exists(\Webkul\Security\Settings\CurrencySettings::class) && class_exists(\Webkul\Support\Models\Currency::class)) {
                     try {
                         $defaultCurrencyId = app(\Webkul\Security\Settings\CurrencySettings::class)->default_currency_id;
                         if ($defaultCurrencyId) {
-                            $currencyCode = \Webkul\Support\Models\Currency::where('id', $defaultCurrencyId)->value('name');
+                            $currency = \Webkul\Support\Models\Currency::where('id', $defaultCurrencyId)->first(['name', 'symbol']);
                         }
                     } catch (\Throwable) {
                     }
                 }
-                if (! $currencyCode && class_exists(\Webkul\Support\Services\CompanyContext::class)) {
-                    $currencyCode = app(\Webkul\Support\Services\CompanyContext::class)->currentCompany()?->currency?->name;
+                if (! $currency && class_exists(\Webkul\Support\Services\CompanyContext::class)) {
+                    $currency = app(\Webkul\Support\Services\CompanyContext::class)->currentCompany()?->currency;
                 }
-                $currencyCode = $currencyCode ?: config('app.currency', 'USD');
+                if (! $currency && class_exists(\Webkul\Support\Models\Company::class)) {
+                    $currency = \Webkul\Support\Models\Company::with('currency')->orderBy('id')->first()?->currency;
+                }
+
+                $currencyCode = $currency?->name ?: config('app.currency', 'USD');
+                $currencySymbol = $currency?->symbol ?: $currencyCode;
+                $isProductTable = is_a($table->getModel(), \Webkul\Product\Models\Product::class, true);
 
                 foreach ($table->getColumns() as $column) {
-                    if (! $column instanceof TextColumn) {
+                    if (
+                        ! $column instanceof TextColumn
+                        && ! $column instanceof \Filament\Tables\Columns\ImageColumn
+                        && ! $column instanceof \Filament\Tables\Columns\ViewColumn
+                    ) {
                         continue;
                     }
 
                     $name = $column->getName();
+                    $baseLabel = (string) $column->getLabel();
+                    $lowerLabel = mb_strtolower(trim($baseLabel));
 
-                    if (in_array($name, ['price', 'cost'], true)) {
-                        $column->numeric(decimalPlaces: 2)->suffix(null);
+                    $uniformCompactStyle = 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap; text-align: center;';
 
-                        $baseLabel = (string) $column->getLabel();
-                        if (! str_contains($baseLabel, "({$currencyCode})")) {
-                            $column->label("{$baseLabel} ({$currencyCode})");
-                        }
-                    } elseif (in_array($name, ['on_hand', 'forecasted'], true)) {
-                        $column->suffix(null);
+                    // Abreviar etiquetas largas globalmente en cualquier tabla del sistema
+                    if ($name === 'images' || $lowerLabel === 'imágenes' || $lowerLabel === 'imagenes') {
+                        $column
+                            ->label('Img')
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Imágenes'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($name === 'on_hand' || $lowerLabel === 'disponible') {
+                        $column
+                            ->label('Disp.')
+                            ->suffix(null)
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Disponible'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($name === 'forecasted' || $lowerLabel === 'previsto') {
+                        $column
+                            ->label('Prev.')
+                            ->suffix(null)
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Previsto'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($isProductTable && in_array($name, ['price', 'cost'], true)) {
+                        $cleanLabel = trim(str_replace(["({$currencyCode})", "({$currencySymbol})", " {$currencySymbol}"], '', $baseLabel));
+                        $column
+                            ->label("{$cleanLabel} {$currencySymbol}")
+                            ->suffix(null)
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle])
+                            ->formatStateUsing(function ($state, $record) use ($name): string {
+                                if ($record && ! $record->parent_id && method_exists($record, 'variants')) {
+                                    $variants = $record->relationLoaded('variants') ? $record->variants : $record->variants()->get([$name]);
+                                    if ($variants->isNotEmpty()) {
+                                        $values = $variants
+                                            ->pluck($name)
+                                            ->filter(fn ($v): bool => $v !== null && $v !== '')
+                                            ->map(fn ($v): float => (float) $v);
+                                        if ($values->isNotEmpty()) {
+                                            $min = $values->min();
+                                            $max = $values->max();
+
+                                            return abs($min - $max) > 0.0001
+                                                ? number_format($min, 2, '.', ',').' – '.number_format($max, 2, '.', ',')
+                                                : number_format($min, 2, '.', ',');
+                                        }
+                                    }
+                                }
+
+                                return ($state === null || $state === '') ? '—' : number_format((float) $state, 2, '.', ',');
+                            });
+                    } elseif ($isProductTable && $name === 'variants_count') {
+                        $column
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($isProductTable && $name === 'is_favorite') {
+                        $column
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Favorito'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($isProductTable && $name === 'reference') {
+                        $column
+                            ->label('Cod')
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Código'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($isProductTable && $name === 'name') {
+                        $column
+                            ->limit(42)
+                            ->tooltip(fn ($record): ?string => $record?->name)
+                            ->extraCellAttributes(['style' => 'max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;']);
+                    } elseif ($isProductTable && $name === 'category.name') {
+                        $column
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($currencyCode && str_contains($baseLabel, "({$currencyCode})")) {
+                        $column->label(str_replace("({$currencyCode})", $currencySymbol, $baseLabel));
+                    } elseif ($currencySymbol && str_contains($baseLabel, "({$currencySymbol})")) {
+                        $column->label(str_replace("({$currencySymbol})", $currencySymbol, $baseLabel));
                     }
                 }
             } catch (\Throwable) {

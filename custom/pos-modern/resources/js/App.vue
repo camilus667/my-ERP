@@ -217,11 +217,15 @@ function pickProduct(product) {
     addProductLine(product);
 }
 
-function confirmVariantSelection(variantProductId) {
-    const variantProduct = productsById.value.get(variantProductId);
+function confirmVariantSelection(selected) {
+    const variantId = typeof selected === 'object' && selected !== null ? selected.id : selected;
+    const liveLabel = typeof selected === 'object' && selected !== null ? selected.label : null;
+    const parentName = variantModalProduct.value?.name;
+    const variantProduct = productsById.value.get(variantId);
     variantModalProduct.value = null;
     if (variantProduct) {
-        addProductLine(variantProduct);
+        const displayName = parentName && liveLabel ? `${parentName} - ${liveLabel}` : variantProduct.name;
+        addProductLine({ ...variantProduct, name: displayName });
     }
 }
 
@@ -692,16 +696,56 @@ function loadRefundIntoCart(pendingRefund) {
     notify('Devolución cargada en el carrito');
 }
 
+let stockRefreshInFlight = false;
+let stockPollTimer = null;
+
+async function refreshLiveCatalogAndStock() {
+    const sessionId = boot.value?.session?.id;
+    const configId = boot.value?.config?.id;
+    if (!sessionId || !configId || isOffline.value || !navigator.onLine || stockRefreshInFlight) {
+        return;
+    }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+    }
+    stockRefreshInFlight = true;
+    try {
+        const [bootRes, modRes] = await Promise.all([
+            api.bootSession(sessionId),
+            api.bootModern(configId),
+        ]);
+        if (bootRes?.data) {
+            boot.value = bootRes.data;
+            offlineStore.setCache(`boot_${sessionId}`, boot.value).catch(() => {});
+        }
+        if (modRes) {
+            modern.value = modRes;
+            offlineStore.setCache(`modern_${configId}`, modRes).catch(() => {});
+        }
+    } catch {
+        // Silent background sync: keep current state if network/server hiccups
+    } finally {
+        stockRefreshInFlight = false;
+    }
+}
+
+function onVisibilityChange() {
+    if (document.visibilityState === 'visible') {
+        refreshLiveCatalogAndStock();
+    }
+}
+
 function onOnline() {
     isOffline.value = false;
     syncPendingQueue();
+    refreshLiveCatalogAndStock();
 }
 function onOffline() {
     isOffline.value = true;
 }
 
 function onKeyDown(e) {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' && e.code !== 'Escape') return;
     if (pinModal.value.open) {
         pinModal.value.open = false;
     } else if (variantModalProduct.value) {
@@ -728,14 +772,23 @@ function onKeyDown(e) {
 onMounted(() => {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('focus', refreshLiveCatalogAndStock);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    stockPollTimer = setInterval(refreshLiveCatalogAndStock, 8000);
     init();
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
-    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('focus', refreshLiveCatalogAndStock);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (stockPollTimer) {
+        clearInterval(stockPollTimer);
+        stockPollTimer = null;
+    }
 });
 </script>
 
@@ -753,7 +806,7 @@ onBeforeUnmount(() => {
                     v-if="darkMode ? (meta.darkBrandLogo || meta.brandLogo) : meta.brandLogo"
                     :src="darkMode ? (meta.darkBrandLogo || meta.brandLogo) : meta.brandLogo"
                     alt=""
-                    class="h-8 w-auto max-w-[120px] object-contain flex-none"
+                    class="h-[2.15rem] w-[2.15rem] flex-none rounded-full object-cover border border-slate-300/60 dark:border-white/15"
                 >
                 <div v-else class="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-blue-600 text-sm font-black text-white shadow-xs">
                     POS
@@ -986,7 +1039,7 @@ onBeforeUnmount(() => {
                             <div class="flex flex-1 flex-col p-2.5">
                                 <span class="line-clamp-2 text-xs font-semibold leading-snug">{{ p.name }}</span>
                                 <div class="mt-auto flex items-end justify-between pt-2">
-                                    <span class="font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400">
+                                    <span class="tabular-nums text-sm font-extrabold text-blue-600 dark:text-blue-400">
                                         {{ formatMoney(productPrice(p)) }}
                                     </span>
                                     <span v-if="!hasVariants(p) && productStock(p) !== null" class="text-[10px] font-semibold text-slate-400">
@@ -1012,7 +1065,7 @@ onBeforeUnmount(() => {
                                 </div>
                                 <p class="text-xs text-slate-500">{{ p.barcode || p.sku || '' }}</p>
                             </div>
-                            <span class="font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400">
+                            <span class="tabular-nums text-sm font-extrabold text-blue-600 dark:text-blue-400">
                                 {{ formatMoney(productPrice(p)) }}
                             </span>
                         </button>
@@ -1026,7 +1079,7 @@ onBeforeUnmount(() => {
                 >
                     <div>
                         <p class="text-[11px] text-slate-500">{{ +cartCount.toFixed(2) }} artículos</p>
-                        <p class="font-mono text-lg font-extrabold text-blue-600 dark:text-blue-400">{{ formatMoney(grandTotal) }}</p>
+                        <p class="tabular-nums text-lg font-extrabold text-blue-600 dark:text-blue-400">{{ formatMoney(grandTotal) }}</p>
                     </div>
                     <button
                         type="button"
@@ -1066,13 +1119,15 @@ onBeforeUnmount(() => {
                     </div>
 
                     <!-- 3-Way Document Mode -->
-                    <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
+                    <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
                         <button
                             v-if="modern.settings?.allow_receipt_mode !== false"
                             type="button"
                             @click="documentMode = 'receipt'"
-                            :class="documentMode === 'receipt' ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'"
-                            class="rounded-lg py-1.5 text-[11px] font-bold transition"
+                            :class="documentMode === 'receipt'
+                                ? 'bg-emerald-600 text-white shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
+                            class="rounded-lg py-1.5 text-xs font-bold transition"
                         >
                             Solo Recibo
                         </button>
@@ -1080,8 +1135,10 @@ onBeforeUnmount(() => {
                             v-if="modern.settings?.allow_invoice_mode !== false"
                             type="button"
                             @click="documentMode = 'invoice'"
-                            :class="documentMode === 'invoice' ? 'bg-white text-blue-600 shadow-xs dark:bg-slate-900 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'"
-                            class="rounded-lg py-1.5 text-[11px] font-bold transition"
+                            :class="documentMode === 'invoice'
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
+                            class="rounded-lg py-1.5 text-xs font-bold transition"
                         >
                             Factura
                         </button>
@@ -1089,8 +1146,10 @@ onBeforeUnmount(() => {
                             v-if="modern.settings?.allow_quotation_mode !== false"
                             type="button"
                             @click="documentMode = 'quotation'"
-                            :class="documentMode === 'quotation' ? 'bg-white text-amber-600 shadow-xs dark:bg-slate-900 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'"
-                            class="rounded-lg py-1.5 text-[11px] font-bold transition"
+                            :class="documentMode === 'quotation'
+                                ? 'bg-amber-600 text-white shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
+                            class="rounded-lg py-1.5 text-xs font-bold transition"
                         >
                             Cotización
                         </button>
@@ -1119,11 +1178,11 @@ onBeforeUnmount(() => {
 
                         <div class="flex items-center gap-1">
                             <button type="button" @click="updateQty(line, -1)" class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-sm font-bold dark:border-slate-700">−</button>
-                            <span class="w-8 text-center font-mono text-xs font-bold">{{ line.qty }}</span>
+                            <span class="w-8 text-center tabular-nums text-xs font-bold">{{ line.qty }}</span>
                             <button type="button" @click="updateQty(line, 1)" class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-sm font-bold dark:border-slate-700">+</button>
                         </div>
 
-                        <div class="w-20 text-right font-mono text-xs font-extrabold tabular-nums">
+                        <div class="w-20 text-right tabular-nums text-xs font-extrabold tabular-nums">
                             {{ formatMoney(line.qty * line.price_unit * (1 - (line.discount || 0) / 100)) }}
                         </div>
                     </div>
@@ -1161,7 +1220,7 @@ onBeforeUnmount(() => {
                             min="0"
                             max="100"
                             placeholder="% Desc."
-                            class="h-8 w-16 rounded-lg border border-slate-300 bg-white px-2 text-right font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                            class="h-8 w-16 rounded-lg border border-slate-300 bg-white px-2 text-right tabular-nums text-xs dark:border-slate-700 dark:bg-slate-900"
                             title="Descuento manual (%)"
                         >
                     </div>
@@ -1172,19 +1231,19 @@ onBeforeUnmount(() => {
                     <div class="space-y-1 text-xs">
                         <div class="flex justify-between text-slate-500">
                             <span>Subtotal</span>
-                            <span class="font-mono tabular-nums">{{ formatMoney(grossSubtotal) }}</span>
+                            <span class="tabular-nums">{{ formatMoney(grossSubtotal) }}</span>
                         </div>
                         <div v-if="cartDiscountAmount > 0" class="flex justify-between font-semibold text-emerald-600">
                             <span>Descuento {{ selectedDiscount ? `(${selectedDiscount.name})` : '' }}</span>
-                            <span class="font-mono tabular-nums">-{{ formatMoney(cartDiscountAmount) }}</span>
+                            <span class="tabular-nums">-{{ formatMoney(cartDiscountAmount) }}</span>
                         </div>
                         <div v-if="estimatedTax > 0" class="flex justify-between text-slate-500">
                             <span>Impuestos</span>
-                            <span class="font-mono tabular-nums">{{ formatMoney(estimatedTax) }}</span>
+                            <span class="tabular-nums">{{ formatMoney(estimatedTax) }}</span>
                         </div>
                         <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-extrabold dark:border-slate-800">
                             <span>Total</span>
-                            <span class="font-mono text-blue-600 dark:text-blue-400 tabular-nums">{{ formatMoney(grandTotal) }}</span>
+                            <span class="tabular-nums text-blue-600 dark:text-blue-400 tabular-nums">{{ formatMoney(grandTotal) }}</span>
                         </div>
                     </div>
 
@@ -1201,7 +1260,9 @@ onBeforeUnmount(() => {
                             type="button"
                             :disabled="!cart.length || submitting"
                             @click="handlePrimaryAction"
-                            :class="documentMode === 'quotation' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'"
+                            :class="documentMode === 'quotation'
+                                ? 'bg-amber-600 hover:bg-amber-700'
+                                : (documentMode === 'invoice' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700')"
                             class="h-12 flex-1 rounded-xl text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <template v-if="documentMode === 'quotation'">
@@ -1229,7 +1290,7 @@ onBeforeUnmount(() => {
                     type="number"
                     step="0.01"
                     min="0"
-                    class="mt-4 h-11 w-full rounded-xl border border-slate-300 px-3 font-mono text-lg font-bold dark:border-slate-700 dark:bg-slate-950"
+                    class="mt-4 h-11 w-full rounded-xl border border-slate-300 px-3 tabular-nums text-lg font-bold dark:border-slate-700 dark:bg-slate-950"
                 >
                 <div class="mt-4 flex gap-2">
                     <button type="button" @click="pendingOpeningSession = null" class="h-11 flex-1 rounded-xl border border-slate-300 text-xs font-bold dark:border-slate-700">Cancelar</button>
@@ -1249,7 +1310,7 @@ onBeforeUnmount(() => {
                     type="password"
                     inputmode="numeric"
                     placeholder="PIN"
-                    class="mt-3 h-11 w-full rounded-xl border border-slate-300 px-3 text-center font-mono text-lg tracking-widest dark:border-slate-700 dark:bg-slate-950"
+                    class="mt-3 h-11 w-full rounded-xl border border-slate-300 px-3 text-center tabular-nums text-lg tracking-widest dark:border-slate-700 dark:bg-slate-950"
                 >
                 <p v-if="pinModal.error" class="mt-2 text-xs text-red-500">{{ pinModal.error }}</p>
                 <div class="mt-4 flex gap-2">
@@ -1264,6 +1325,8 @@ onBeforeUnmount(() => {
             :product="variantModalProduct"
             :variant-entry="variantModalProduct ? variantsByProduct.get(variantModalProduct.id) : null"
             :products-by-id="productsById"
+            :stock-by-id="boot?.stock || {}"
+            :attribute-value-meta="modern?.attribute_value_meta || {}"
             :price-for="priceForProductId"
             :format-money="formatMoney"
             @close="variantModalProduct = null"

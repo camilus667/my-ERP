@@ -33,12 +33,25 @@ const paidTotal = computed(() =>
     payments.value.reduce((sum, p) => sum + Number(p.amount || 0), 0)
 );
 
-const remaining = computed(() => Math.max(0, Number((props.total - paidTotal.value).toFixed(2))));
-const change = computed(() => Math.max(0, Number((paidTotal.value - props.total).toFixed(2))));
+const isRefund = computed(() => Number(props.total || 0) < 0);
+const remaining = computed(() => {
+    const diff = Number((props.total - paidTotal.value).toFixed(2));
+    return isRefund.value ? Math.min(0, diff) : Math.max(0, diff);
+});
+const change = computed(() => {
+    if (isRefund.value) return 0;
+    return Math.max(0, Number((paidTotal.value - props.total).toFixed(2)));
+});
 const canConfirm = computed(() => {
     if (props.submitting) return false;
-    if (payments.value.length > 0) return paidTotal.value + 0.001 >= props.total;
-    return Number(amountInput.value || 0) + 0.001 >= props.total && Boolean(selectedMethodId.value);
+    if (isRefund.value) {
+        if (payments.value.length > 0 && paidTotal.value <= props.total + 0.001) return true;
+        const pendingVal = Number(amountInput.value || 0);
+        return pendingVal < 0 && Boolean(selectedMethodId.value) && (paidTotal.value + pendingVal <= props.total + 0.001);
+    }
+    if (paidTotal.value + 0.001 >= props.total && payments.value.length > 0) return true;
+    const pendingVal = Number(amountInput.value || 0);
+    return pendingVal > 0 && Boolean(selectedMethodId.value) && (paidTotal.value + pendingVal + 0.001 >= props.total);
 });
 
 function methodName(id) {
@@ -74,9 +87,13 @@ function bumpAmount(delta) {
 
 function handleConfirm() {
     let finalPayments = [...payments.value];
-    if (finalPayments.length === 0) {
+    const currentPaid = finalPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const needsMore = isRefund.value
+        ? currentPaid > props.total + 0.001
+        : currentPaid + 0.001 < props.total;
+    if (needsMore) {
         const val = Number(amountInput.value || 0);
-        if (!selectedMethodId.value || val <= 0) return;
+        if (!selectedMethodId.value || val === 0) return;
         finalPayments.push({
             uuid: crypto.randomUUID(),
             payment_method_id: selectedMethodId.value,
@@ -119,17 +136,17 @@ function handleConfirm() {
                 <div class="flex flex-col gap-3 lg:col-span-2">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-800 dark:bg-slate-950/60">
                         <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total a Pagar</p>
-                        <p class="mt-1 font-mono text-3xl font-extrabold tabular-nums text-blue-600 dark:text-blue-400">
+                        <p class="mt-1 tabular-nums text-3xl font-extrabold tabular-nums text-blue-600 dark:text-blue-400">
                             {{ formatMoney(total) }}
                         </p>
                         <div class="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-800">
                             <div>
                                 <span class="text-slate-500">Restante</span>
-                                <p class="font-mono text-sm font-bold text-amber-600">{{ formatMoney(remaining) }}</p>
+                                <p class="tabular-nums text-sm font-bold text-amber-600">{{ formatMoney(remaining) }}</p>
                             </div>
                             <div>
                                 <span class="text-slate-500">Cambio</span>
-                                <p class="font-mono text-sm font-bold text-emerald-600">{{ formatMoney(change) }}</p>
+                                <p class="tabular-nums text-sm font-bold text-emerald-600">{{ formatMoney(change) }}</p>
                             </div>
                         </div>
                     </div>
@@ -150,7 +167,7 @@ function handleConfirm() {
                         >
                             <span class="font-medium">{{ methodName(p.payment_method_id) }}</span>
                             <div class="flex items-center gap-2">
-                                <span class="font-mono font-bold tabular-nums">{{ formatMoney(p.amount) }}</span>
+                                <span class="tabular-nums font-bold tabular-nums">{{ formatMoney(p.amount) }}</span>
                                 <button type="button" @click="removePaymentLine(idx)" class="text-red-500 hover:text-red-700 px-1">✕</button>
                             </div>
                         </div>
@@ -190,7 +207,7 @@ function handleConfirm() {
                                 step="0.01"
                                 min="0"
                                 inputmode="decimal"
-                                class="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 font-mono text-xl font-bold text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                                class="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 tabular-nums text-xl font-bold text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                             >
                             <button
                                 type="button"

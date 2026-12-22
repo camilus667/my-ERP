@@ -47,7 +47,15 @@ async function startRefund(order) {
     error.value = '';
     try {
         const res = await api.getRefundableLines(order.id);
-        const lines = res.data || [];
+        const refundableMap = res.data || {};
+        const orderLines = order.lines || [];
+        const lines = orderLines
+            .filter((l) => Number(refundableMap[l.id] ?? 0) > 0)
+            .map((l) => ({
+                ...l,
+                remaining_qty: Number(refundableMap[l.id]),
+            }));
+
         if (!lines.length) {
             error.value = 'Esta orden no tiene líneas disponibles para devolución.';
             return;
@@ -56,7 +64,7 @@ async function startRefund(order) {
         refundableLines.value = lines;
         const qtyMap = {};
         for (const l of lines) {
-            qtyMap[l.id] = l.remaining_qty ?? l.qty ?? 1;
+            qtyMap[l.id] = l.remaining_qty;
         }
         refundQuantities.value = qtyMap;
     } catch (e) {
@@ -130,7 +138,7 @@ async function confirmRefund() {
                             min="0"
                             :max="l.remaining_qty ?? l.qty"
                             step="1"
-                            class="h-10 w-24 rounded-xl border border-slate-300 px-3 text-right font-mono text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
+                            class="h-10 w-24 rounded-xl border border-slate-300 px-3 text-right tabular-nums text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
                         >
                     </div>
                 </template>
@@ -143,11 +151,11 @@ async function confirmRefund() {
                         class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
                     >
                         <div class="min-w-0">
-                            <p class="font-mono text-sm font-bold text-blue-600 dark:text-blue-400">{{ o.reference || o.name }}</p>
+                            <p class="tabular-nums text-sm font-bold text-blue-600 dark:text-blue-400">{{ o.reference || o.name }}</p>
                             <p class="text-xs text-slate-500">{{ o.partner?.name || 'Cliente ocasional' }} · {{ o.state }}</p>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="font-mono text-sm font-extrabold tabular-nums">{{ formatMoney(o.amount_total) }}</span>
+                            <span class="tabular-nums text-sm font-extrabold tabular-nums">{{ formatMoney(o.amount_total) }}</span>
                             <a :href="`/pos/till/orders/${o.id}/receipt`" target="_blank" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">Recibo</a>
                             <button type="button" @click="startRefund(o)" class="rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700">Devolver</button>
                         </div>

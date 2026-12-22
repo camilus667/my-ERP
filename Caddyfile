@@ -1,7 +1,7 @@
 {
 	auto_https off
 	log {
-		level WARN
+		level ERROR
 		format console {
 			time_format 15:04:05
 			time_local
@@ -10,6 +10,12 @@
 	servers {
 		protocols h1
 		trusted_proxies static 127.0.0.1/8 ::1
+		timeouts {
+			read_body 60s
+			read_header 15s
+			write 120s
+			idle 120s
+		}
 	}
 }
 
@@ -20,6 +26,11 @@
 	php_fastcgi 127.0.0.1:9001 127.0.0.1:9002 127.0.0.1:9003 127.0.0.1:9004 {
 		index index.php
 		lb_policy round_robin
+		lb_retries 2
+		lb_try_duration 3s
+		dial_timeout 10s
+		read_timeout 120s
+		write_timeout 120s
 	}
 
 	file_server

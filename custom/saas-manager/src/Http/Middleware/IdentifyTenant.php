@@ -32,8 +32,12 @@ class IdentifyTenant
             return redirect('/login');
         }
 
+        $refererPath = (string) (parse_url((string) $request->headers->get('referer', ''), PHP_URL_PATH) ?? '');
+        $isSuperAdminLivewire = str_starts_with($request->path(), 'livewire')
+            && str_starts_with($refererPath, '/super-admin');
+
         // Rutas centrales: siempre usan la BD central (excluyendo /saas/storage/* que sirve archivos del inquilino)
-        if ($request->is('super-admin*') || $request->is('login') || $request->is('saas/select-tenant*') || $request->is('saas/logout') || $request->is('saas/impersonate*')) {
+        if ($isSuperAdminLivewire || $request->is('super-admin*') || $request->is('login') || $request->is('saas/select-tenant*') || $request->is('saas/logout') || $request->is('saas/impersonate*')) {
             return $next($request);
         }
 
@@ -72,11 +76,7 @@ class IdentifyTenant
         self::activateTenant($tenant);
 
         if ($request->is('admin/settings')) {
-            if (SettingsVisibilityService::isRetailEnabled('retail:company:compact')) {
-                return redirect('/admin/my-company');
-            }
-
-            if (SettingsVisibilityService::isSlugDisabled('manage-tasks')) {
+            if (SettingsVisibilityService::isSlugDisabled('manage-tasks') || SettingsVisibilityService::isRetailEnabled('retail:company:compact')) {
                 return redirect(SettingsVisibilityService::getFirstEnabledSettingPath());
             }
         }

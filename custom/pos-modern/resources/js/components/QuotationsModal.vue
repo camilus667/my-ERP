@@ -83,7 +83,7 @@ async function selectQuotation(id) {
                 >
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
-                            <span class="font-mono text-sm font-bold text-blue-600 dark:text-blue-400">{{ q.name }}</span>
+                            <span class="tabular-nums text-sm font-bold text-blue-600 dark:text-blue-400">{{ q.name }}</span>
                             <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ q.state }}</span>
                         </div>
                         <p class="truncate text-xs text-slate-600 dark:text-slate-400">
@@ -91,7 +91,7 @@ async function selectQuotation(id) {
                         </p>
                     </div>
                     <div class="flex items-center gap-3">
-                        <span class="font-mono text-sm font-bold tabular-nums">{{ formatMoney(q.amount_total) }}</span>
+                        <span class="tabular-nums text-sm font-bold tabular-nums">{{ formatMoney(q.amount_total) }}</span>
                         <button
                             type="button"
                             @click="selectQuotation(q.id)"

@@ -63,7 +63,7 @@ $caddyConfig = @"
 {
 	auto_https off
 	log {
-		level WARN
+		level ERROR
 		format console {
 			time_format 15:04:05
 			time_local
@@ -72,6 +72,12 @@ $caddyConfig = @"
 	servers {
 		protocols h1
 		trusted_proxies static 127.0.0.1/8 ::1
+		timeouts {
+			read_body 60s
+			read_header 15s
+			write 120s
+			idle 120s
+		}
 	}
 }
 
@@ -82,6 +88,11 @@ $caddyConfig = @"
 	php_fastcgi 127.0.0.1:9001 127.0.0.1:9002 127.0.0.1:9003 127.0.0.1:9004 {
 		index index.php
 		lb_policy round_robin
+		lb_retries 2
+		lb_try_duration 3s
+		dial_timeout 10s
+		read_timeout 120s
+		write_timeout 120s
 	}
 
 	file_server
@@ -99,7 +110,16 @@ $env:PHP_FCGI_MAX_REQUESTS = "0"
 $ports = 9001..9004
 $cgiProcesses = @()
 foreach ($port in $ports) {
-	$proc = Start-Process -FilePath $phpCgi -ArgumentList "-b 127.0.0.1:$port" -WorkingDirectory $coreDir -WindowStyle Hidden -PassThru
+	$cgiArgs = @(
+		"-b", "127.0.0.1:$port",
+		"-d", "opcache.enable=1",
+		"-d", "opcache.memory_consumption=256",
+		"-d", "opcache.interned_strings_buffer=16",
+		"-d", "opcache.max_accelerated_files=30000",
+		"-d", "opcache.validate_timestamps=1",
+		"-d", "opcache.revalidate_freq=2"
+	)
+	$proc = Start-Process -FilePath $phpCgi -ArgumentList $cgiArgs -WorkingDirectory $coreDir -WindowStyle Hidden -PassThru
 	$cgiProcesses += $proc
 }
 

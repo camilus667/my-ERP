@@ -68,6 +68,20 @@ class SuperAdminPanelProvider extends PanelProvider
             ->bootUsing(function (Panel $panel): void {
                 app()->setLocale('es');
                 $panel->colors(BrandingService::getFilamentColors());
+
+                $branding = BrandingService::getBranding();
+                if (! empty($branding['light_logo'])) {
+                    $panel->brandLogo(\Illuminate\Support\Facades\Storage::disk('public')->url($branding['light_logo']));
+                }
+                if (! empty($branding['dark_logo'])) {
+                    $panel->darkModeBrandLogo(\Illuminate\Support\Facades\Storage::disk('public')->url($branding['dark_logo']));
+                }
+                if (! empty($branding['favicon'])) {
+                    $panel->favicon(\Illuminate\Support\Facades\Storage::disk('public')->url($branding['favicon']));
+                }
+                if (! empty($branding['logo_height'])) {
+                    $panel->brandLogoHeight($branding['logo_height']);
+                }
                 Table::configureUsing(fn (Table $table): Table => $table
                     ->loadingSkeleton()
                     ->filtersFormWidth(Width::Large));

@@ -1,0 +1,18 @@
+{
+    "name": "aureus/inventories-custom",
+    "description": "Personalizaciones y parches para Inventario y Productos en Aureus ERP",
+    "type": "library",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Aureus\\InventoriesCustom\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Aureus\\InventoriesCustom\\InventoriesCustomServiceProvider"
+            ]
+        }
+    }
+}

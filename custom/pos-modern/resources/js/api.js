@@ -11,6 +11,7 @@ async function request(url, options = {}) {
 
     const res = await fetch(url, {
         credentials: 'same-origin',
+        cache: 'no-store',
         ...options,
         headers,
     });

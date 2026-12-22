@@ -28,7 +28,11 @@ async function loadReport() {
     try {
         const res = await api.getClosingReport(props.sessionId);
         report.value = res.data || res;
-        const expected = report.value?.expected_cash ?? report.value?.cash_expected ?? 0;
+        const expected =
+            report.value?.default_cash_details?.amount ??
+            report.value?.expected_cash ??
+            report.value?.cash_expected ??
+            0;
         countedCash.value = String(Number(expected).toFixed(2));
     } catch (e) {
         error.value = e.message;
@@ -99,21 +103,21 @@ async function submitClose() {
                     <div v-if="report" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5 dark:border-slate-800 dark:bg-slate-950/50">
                         <div class="flex justify-between">
                             <span class="text-slate-500">Órdenes</span>
-                            <span class="font-mono font-bold">{{ report.orders_count ?? 0 }}</span>
+                            <span class="tabular-nums font-bold">{{ report.orders_details?.quantity ?? report.orders_count ?? 0 }}</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-slate-500">Total vendido</span>
-                            <span class="font-mono font-bold">{{ formatMoney(report.total_sales ?? 0) }}</span>
+                            <span class="tabular-nums font-bold">{{ formatMoney(report.orders_details?.amount ?? report.total_sales ?? 0) }}</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-slate-500">Efectivo esperado</span>
-                            <span class="font-mono font-bold text-blue-600 dark:text-blue-400">{{ formatMoney(report.expected_cash ?? report.cash_expected ?? 0) }}</span>
+                            <span class="tabular-nums font-bold text-blue-600 dark:text-blue-400">{{ formatMoney(report.default_cash_details?.amount ?? report.expected_cash ?? report.cash_expected ?? 0) }}</span>
                         </div>
                     </div>
 
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-slate-500">Efectivo contado en caja</label>
-                        <input v-model="countedCash" type="number" step="0.01" min="0" class="h-11 w-full rounded-xl border border-slate-300 px-3 font-mono text-lg font-bold dark:border-slate-700 dark:bg-slate-950">
+                        <input v-model="countedCash" type="number" step="0.01" min="0" class="h-11 w-full rounded-xl border border-slate-300 px-3 tabular-nums text-lg font-bold dark:border-slate-700 dark:bg-slate-950">
                     </div>
 
                     <div>
@@ -131,7 +135,7 @@ async function submitClose() {
                         <button type="button" @click="cashType = 'in'" :class="cashType === 'in' ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'border-slate-200 dark:border-slate-700'" class="h-10 rounded-xl border text-xs font-bold">+ Entrada</button>
                         <button type="button" @click="cashType = 'out'" :class="cashType === 'out' ? 'border-red-600 bg-red-50 text-red-700 dark:bg-red-500/20 dark:text-red-300' : 'border-slate-200 dark:border-slate-700'" class="h-10 rounded-xl border text-xs font-bold">− Salida</button>
                     </div>
-                    <input v-model="cashAmount" type="number" step="0.01" min="0" placeholder="Monto" class="h-11 w-full rounded-xl border border-slate-300 px-3 font-mono text-lg font-bold dark:border-slate-700 dark:bg-slate-950">
+                    <input v-model="cashAmount" type="number" step="0.01" min="0" placeholder="Monto" class="h-11 w-full rounded-xl border border-slate-300 px-3 tabular-nums text-lg font-bold dark:border-slate-700 dark:bg-slate-950">
                     <input v-model="cashReason" type="text" placeholder="Motivo (ej. Pago proveedor / Fondo)" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
                     <button type="button" :disabled="loading" @click="submitCashMovement" class="h-11 w-full rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
                         Registrar Movimiento

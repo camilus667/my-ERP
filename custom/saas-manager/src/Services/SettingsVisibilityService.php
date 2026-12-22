@@ -458,6 +458,19 @@ class SettingsVisibilityService
             ]);
         }
 
+        // Si se guarda la Base Global (tenant_id = null), eliminar cualquier override previo de empresa-base
+        // para que Empresa Base siempre refleje automáticamente la Base Global.
+        if ($tenantId === null && class_exists(\Aureus\SaasManager\Models\Tenant::class)) {
+            $baseIds = \Aureus\SaasManager\Models\Tenant::query()
+                ->where('slug', 'empresa-base')
+                ->pluck('id')
+                ->all();
+
+            if (! empty($baseIds)) {
+                $conn->table(self::TABLE)->whereIn('tenant_id', $baseIds)->delete();
+            }
+        }
+
         self::$cachedDisabledByTenant = [];
     }
 

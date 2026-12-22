@@ -1,136 +1,212 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 
 const props = defineProps({
     open: Boolean,
     product: Object,
     variantEntry: Object,
     productsById: Object,
+    stockById: Object,
+    attributeValueMeta: Object,
     priceFor: Function,
     formatMoney: Function,
 });
 
 const emit = defineEmits(['close', 'confirm']);
 
-const selection = ref({});
-
-watch(
-    () => props.open,
-    (isOpen) => {
-        if (isOpen && props.variantEntry?.attributes) {
-            const initial = {};
-            for (const attr of props.variantEntry.attributes) {
-                initial[attr.id] = attr.values?.[0]?.id ?? null;
-            }
-            selection.value = initial;
-        }
+function onEscapeKey(e) {
+    if (!props.open) return;
+    if (e.key === 'Escape' || e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        emit('close');
     }
-);
-
-const resolvedVariant = computed(() => {
-    const entry = props.variantEntry;
-    if (!entry) return null;
-    const chosen = Object.values(selection.value).filter((id) => id !== null && id !== undefined);
-    if (chosen.length !== (entry.attributes?.length || 0)) return null;
-    const signature = [...chosen].sort((a, b) => a - b).join(',');
-    return entry.variants?.find((v) => [...(v.value_ids || [])].sort((a, b) => a - b).join(',') === signature) ?? null;
-});
-
-const resolvedProduct = computed(() => {
-    if (!resolvedVariant.value) return null;
-    if (props.productsById instanceof Map) {
-        return props.productsById.get(resolvedVariant.value.id) ?? null;
-    }
-    return null;
-});
-
-const previewImage = computed(() => resolvedProduct.value?.image || props.product?.image || null);
-
-function selectVal(attrId, valId) {
-    selection.value = { ...selection.value, [attrId]: valId };
 }
+
+onMounted(() => {
+    window.addEventListener('keydown', onEscapeKey, true);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onEscapeKey, true);
+});
+
+const SIZE_RANK_MAP = {
+    XXXS: 10, '3XS': 10,
+    XXS: 20, '2XS': 20,
+    XS: 30,
+    S: 40, SMALL: 40, CH: 40,
+    M: 50, MEDIUM: 50, MEDIANA: 50, MEDIANO: 50,
+    L: 60, LARGE: 60, GRANDE: 60, G: 60,
+    XL: 70, 'EXTRA LARGE': 70, XG: 70,
+    XXL: 80, '2XL': 80, 'DOBLE XL': 80, XXG: 80,
+    XXXL: 90, '3XL': 90, 'TRIPLE XL': 90,
+    XXXXL: 100, '4XL': 100,
+    XXXXXL: 110, '5XL': 110,
+};
+
+function logicalOptionRank(optName) {
+    const raw = String(optName || '').trim().toUpperCase();
+    if (!raw) return null;
+
+    if (SIZE_RANK_MAP[raw] !== undefined) {
+        return SIZE_RANK_MAP[raw];
+    }
+
+    const token = raw.split(/[\s(/,-]+/)[0];
+    if (token && SIZE_RANK_MAP[token] !== undefined) {
+        return SIZE_RANK_MAP[token];
+    }
+
+    const numMatch = raw.match(/^(?:TALLA\s*)?(\d+(?:\.\d+)?)(?:\s*\/\s*\d+)?$/);
+    if (numMatch) {
+        return 1000 + parseFloat(numMatch[1]);
+    }
+
+    return null;
+}
+
+const variantCards = computed(() => {
+    const entry = props.variantEntry;
+    if (!entry?.variants?.length) return [];
+    const parentPrefix = props.product?.name ? `${props.product.name} - ` : '';
+    const metaMap = props.attributeValueMeta || {};
+
+    return entry.variants
+        .map((v) => {
+            const prod = props.productsById instanceof Map ? props.productsById.get(v.id) : null;
+            const metas = (v.value_ids || [])
+                .map((id) => metaMap[id] || metaMap[String(id)])
+                .filter(Boolean)
+                .sort((a, b) => Number(a.attr_sort ?? 0) - Number(b.attr_sort ?? 0));
+
+            let label = '';
+            if (metas.length) {
+                label = metas.map((m) => `${m.attr_name} ${m.opt_name}`).join(' · ');
+            } else {
+                const rawName = prod?.name || v.name || '';
+                label = parentPrefix && rawName.startsWith(parentPrefix)
+                    ? rawName.slice(parentPrefix.length)
+                    : rawName;
+            }
+
+            const sortTuple = metas.map((m) => {
+                const manualSort = Number(m.opt_sort ?? 0);
+                if (m.manual_order) {
+                    return [0, manualSort];
+                }
+                const logical = logicalOptionRank(m.opt_name);
+                return logical !== null ? [0, logical] : [1, manualSort];
+            });
+            const code = prod?.reference || prod?.sku || prod?.barcode || '';
+            const stock = props.stockById && props.stockById[v.id] !== undefined
+                ? Number(props.stockById[v.id])
+                : null;
+
+            return {
+                id: v.id,
+                label,
+                code,
+                stock,
+                sortTuple,
+                price: props.priceFor ? props.priceFor(v.id) : 0,
+            };
+        })
+        .sort((a, b) => {
+            const len = Math.max(a.sortTuple.length, b.sortTuple.length);
+            for (let i = 0; i < len; i++) {
+                const [aGroup, aVal] = a.sortTuple[i] ?? [1, 0];
+                const [bGroup, bVal] = b.sortTuple[i] ?? [1, 0];
+                if (aGroup !== bGroup) return aGroup - bGroup;
+                if (aVal !== bVal) return aVal - bVal;
+            }
+            return a.id - b.id;
+        });
+});
 </script>
 
 <template>
-    <div v-if="open && product && variantEntry" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4">
-        <div class="flex max-h-[90dvh] w-full sm:max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
-            <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                <div class="min-w-0">
-                    <h2 class="truncate text-base font-bold">{{ product.name }}</h2>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Selecciona las opciones de la variante</p>
-                </div>
-                <button type="button" @click="$emit('close')" class="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+    <div
+        v-if="open && product && variantEntry"
+        @click.self="$emit('close')"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
+    >
+        <div class="flex max-h-[88dvh] w-full sm:max-w-3xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <!-- Header -->
+            <div class="flex items-center justify-between border-b border-slate-200 px-4 py-2.5 dark:border-slate-800">
+                <h2 class="truncate text-sm sm:text-base font-bold text-slate-900 dark:text-white">{{ product.name }}</h2>
+                <button
+                    type="button"
+                    @click="$emit('close')"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Cerrar (Esc)"
+                >
+                    ✕
+                </button>
             </div>
 
-            <div class="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 sm:grid-cols-5">
-                <!-- Left: Reference Image -->
-                <div class="sm:col-span-2 flex flex-col gap-2">
-                    <div class="aspect-square w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center dark:border-slate-800 dark:bg-slate-800">
+            <!-- Body -->
+            <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden p-4 sm:grid-cols-12">
+                <!-- Left: Fixed Parent Product Image -->
+                <div class="sm:col-span-4 flex flex-col items-center text-center">
+                    <div class="aspect-square w-36 sm:w-full max-w-[200px] overflow-hidden rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center dark:border-slate-800 dark:bg-slate-800">
                         <img
-                            v-if="previewImage"
-                            :src="previewImage"
-                            :alt="resolvedProduct?.name || product.name"
+                            v-if="product.image"
+                            :src="product.image"
+                            :alt="product.name"
                             class="h-full w-full object-cover"
                         >
                         <span v-else class="text-4xl font-bold text-slate-300 dark:text-slate-600">
                             {{ (product.name || '?')[0] }}
                         </span>
                     </div>
-                    <div v-if="resolvedVariant" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
-                        <p class="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
-                            {{ resolvedProduct?.name || resolvedVariant.name }}
-                        </p>
-                        <p class="mt-0.5 font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400">
-                            {{ formatMoney(priceFor(resolvedVariant.id)) }}
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Right: Variant Attributes -->
-                <div class="sm:col-span-3 space-y-4">
-                    <div v-for="attr in variantEntry.attributes" :key="attr.id" class="space-y-2">
-                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{{ attr.name }}</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button
-                                v-for="val in attr.values"
-                                :key="val.id"
-                                type="button"
-                                @click="selectVal(attr.id, val.id)"
-                                :class="selection[attr.id] === val.id
-                                    ? 'border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600 dark:border-blue-500 dark:bg-blue-500/20 dark:text-blue-300'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'"
-                                class="flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition"
-                            >
-                                <span>{{ val.name }}</span>
-                                <span v-if="val.extra_price" class="font-mono text-xs opacity-75">
-                                    +{{ formatMoney(val.extra_price) }}
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <p v-if="!resolvedVariant" class="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-600 dark:bg-red-500/10 dark:text-red-300">
-                        Combinación de variante no disponible.
+                    <p class="mt-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 line-clamp-2">
+                        {{ product.name }}
+                    </p>
+                    <p class="mt-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                        Varias Opciones ({{ variantCards.length }})
                     </p>
                 </div>
-            </div>
 
-            <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
-                <button
-                    type="button"
-                    @click="$emit('close')"
-                    class="h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                    Cancelar
-                </button>
-                <button
-                    type="button"
-                    :disabled="!resolvedVariant"
-                    @click="$emit('confirm', resolvedVariant.id)"
-                    class="h-11 flex-1 sm:flex-none rounded-xl bg-blue-600 px-6 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                    Agregar · {{ resolvedVariant ? formatMoney(priceFor(resolvedVariant.id)) : '' }}
-                </button>
+                <!-- Right: Modern Compact Variant Cards Grid -->
+                <div class="sm:col-span-8 min-h-0 overflow-y-auto pr-1">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                            v-for="v in variantCards"
+                            :key="v.id"
+                            type="button"
+                            @click="$emit('confirm', v)"
+                            class="group flex w-full flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 text-left transition-all duration-150 hover:border-blue-500/70 hover:bg-white hover:shadow-md hover:shadow-blue-500/5 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-950/70 dark:hover:border-blue-500/60 dark:hover:bg-slate-900"
+                        >
+                            <div class="flex w-full items-center justify-between gap-2">
+                                <span class="min-w-0 truncate text-xs font-bold text-slate-900 group-hover:text-blue-600 dark:text-slate-100 dark:group-hover:text-blue-400">
+                                    {{ v.label }}
+                                </span>
+                                <span class="shrink-0 tabular-nums text-xs font-extrabold text-blue-600 dark:text-blue-400">
+                                    {{ formatMoney(v.price) }}
+                                </span>
+                            </div>
+
+                            <div class="mt-1.5 flex w-full items-center justify-between gap-2 text-[11px]">
+                                <span
+                                    class="min-w-0 truncate font-medium text-slate-500 dark:text-slate-400"
+                                    :title="v.code || ''"
+                                >
+                                    {{ v.code || '—' }}
+                                </span>
+                                <span
+                                    v-if="v.stock !== null"
+                                    class="shrink-0 rounded-md px-1.5 py-0.5 font-semibold tabular-nums"
+                                    :class="v.stock > 0
+                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'"
+                                >
+                                    {{ v.stock }} u.
+                                </span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

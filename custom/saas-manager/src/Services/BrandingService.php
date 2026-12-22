@@ -40,10 +40,64 @@ class BrandingService
                     $table->string('info_color', 20);
                     $table->string('success_color', 20);
                     $table->string('warning_color', 20);
+                    $table->string('light_logo')->nullable();
+                    $table->string('dark_logo')->nullable();
+                    $table->string('favicon')->nullable();
+                    $table->string('logo_height', 32)->nullable();
                     $table->timestamps();
                 });
+            } else {
+                foreach (['light_logo', 'dark_logo', 'favicon', 'logo_height'] as $col) {
+                    if (! $schema->hasColumn(self::TABLE, $col)) {
+                        $schema->table(self::TABLE, function (Blueprint $table) use ($col): void {
+                            $table->string($col, $col === 'logo_height' ? 32 : 255)->nullable();
+                        });
+                    }
+                }
             }
         } catch (\Throwable) {
+        }
+    }
+
+    public static function getBranding(): array
+    {
+        $colors = self::getColors();
+        $logos = [
+            'light_logo' => null,
+            'dark_logo' => null,
+            'favicon' => null,
+            'logo_height' => null,
+        ];
+
+        try {
+            self::ensureTableExists();
+            $row = DB::connection('central')->table(self::TABLE)->orderBy('id')->first();
+            if ($row) {
+                $logos['light_logo'] = $row->light_logo ?? null;
+                $logos['dark_logo'] = $row->dark_logo ?? null;
+                $logos['favicon'] = $row->favicon ?? null;
+                $logos['logo_height'] = $row->logo_height ?? null;
+            }
+        } catch (\Throwable) {
+        }
+
+        return array_merge($colors, $logos);
+    }
+
+    public static function saveBranding(array $data): void
+    {
+        self::saveColors($data);
+
+        $conn = DB::connection('central');
+        $existing = $conn->table(self::TABLE)->orderBy('id')->first();
+        if ($existing) {
+            $conn->table(self::TABLE)->where('id', $existing->id)->update([
+                'light_logo' => $data['light_logo'] ?? $existing->light_logo ?? null,
+                'dark_logo' => $data['dark_logo'] ?? $existing->dark_logo ?? null,
+                'favicon' => $data['favicon'] ?? $existing->favicon ?? null,
+                'logo_height' => $data['logo_height'] ?? $existing->logo_height ?? null,
+                'updated_at' => now(),
+            ]);
         }
     }
 
@@ -138,25 +192,43 @@ class BrandingService
                     continue;
                 }
 
-                foreach (['primary_color', 'gray_color', 'danger_color', 'info_color', 'success_color', 'warning_color'] as $name) {
-                    if (! isset($colors[$name])) {
+                $brandingKeys = [
+                    'primary_color',
+                    'gray_color',
+                    'danger_color',
+                    'info_color',
+                    'success_color',
+                    'warning_color',
+                    'light_logo',
+                    'dark_logo',
+                    'favicon',
+                    'logo_height',
+                ];
+
+                foreach ($brandingKeys as $name) {
+                    if (! array_key_exists($name, $colors)) {
                         continue;
                     }
 
-                    $payload = json_encode($colors[$name]);
+                    $value = $colors[$name];
+                    if ($name === 'logo_height' && empty($value)) {
+                        $value = '2rem';
+                    }
+
+                    $payload = json_encode($value);
                     $exists = $conn->table('settings')
-                        ->where('group', 'general')
+                        ->where('group', 'branding')
                         ->where('name', $name)
                         ->exists();
 
                     if ($exists) {
                         $conn->table('settings')
-                            ->where('group', 'general')
+                            ->where('group', 'branding')
                             ->where('name', $name)
                             ->update(['payload' => $payload, 'updated_at' => now()]);
                     } else {
                         $conn->table('settings')->insert([
-                            'group' => 'general',
+                            'group' => 'branding',
                             'name' => $name,
                             'locked' => false,
                             'payload' => $payload,
