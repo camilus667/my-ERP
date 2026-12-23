@@ -30,6 +30,8 @@ trait ConfiguresProductCategoryForm
         }
 
         if ($parent instanceof Select) {
+            $allId = Category::where('name', 'All')->value('id');
+
             $parent
                 ->label('Categoría padre')
                 ->placeholder('Ninguna (categoría principal)')
@@ -38,9 +40,15 @@ trait ConfiguresProductCategoryForm
                     titleAttribute: 'name',
                     modifyQueryUsing: fn (Builder $query): Builder => $query->where('name', '!=', 'All'),
                 )
+                ->afterStateHydrated(function (Select $component, $state) use ($allId): void {
+                    if ($allId && (int) $state === (int) $allId) {
+                        $component->state(null);
+                    }
+                })
+                ->dehydrateStateUsing(fn ($state) => $state ?: $allId)
                 ->getOptionLabelFromRecordUsing(fn ($record): string => (string) ($record->name ?? ''))
-                ->getOptionLabelUsing(function ($value): ?string {
-                    if (! $value) {
+                ->getOptionLabelUsing(function ($value) use ($allId): ?string {
+                    if (! $value || ($allId && (int) $value === (int) $allId)) {
                         return null;
                     }
 

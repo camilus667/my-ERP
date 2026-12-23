@@ -39,47 +39,69 @@ class TableColumnManagerService
         return [
             'inventory:operations' => [
                 'module' => 'Inventario',
-                'label'  => 'Operaciones: Recepciones · Órdenes de entrega · Transferencias internas',
+                'label'  => 'Operaciones: Recepciones',
                 'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListReceiptsClean',
                     'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\ReceiptResource\\Pages\\ListReceipts',
                     'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\DeliveryResource\\Pages\\ListDeliveries',
                     'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\InternalResource\\Pages\\ListInternals',
                 ],
             ],
+            'inventory:scraps' => [
+                'module' => 'Inventario',
+                'label'  => 'Operaciones: Mermas',
+                'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListScrapsClean',
+                    'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\ScrapResource\\Pages\\ListScraps',
+                ],
+            ],
             'inventory:products' => [
                 'module' => 'Inventario',
-                'label'  => 'Productos: Productos',
+                'label'  => 'Productos: Productos (todas las pestañas)',
                 'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListProductsWithQuickSetup',
                     'Webkul\\Inventory\\Filament\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ListProducts',
+                ],
+            ],
+            'inventory:variants' => [
+                'module' => 'Inventario',
+                'label'  => 'Productos: Variantes',
+                'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ManageVariantsOrdered',
+                    'Webkul\\Inventory\\Filament\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ManageVariants',
                 ],
             ],
             'inventory:quantities' => [
                 'module' => 'Inventario',
-                'label'  => 'Operaciones: Ajustes de inventario · Informes: Stock actual',
+                'label'  => 'Informes: Stock actual',
                 'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ReportingManageQuantitiesClean',
                     'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\QuantityResource\\Pages\\ManageQuantities',
                     'Webkul\\Inventory\\Filament\\Clusters\\Reporting\\Resources\\QuantityResource\\Pages\\ManageQuantities',
                 ],
             ],
             'inventory:moves' => [
                 'module' => 'Inventario',
-                'label'  => 'Informes: Historial de movimientos',
+                'label'  => 'Informes: Movimientos',
                 'tables' => [
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ReportingManageMovesClean',
                     'Webkul\\Inventory\\Filament\\Clusters\\Reporting\\Resources\\MoveResource\\Pages\\ManageMoves',
                 ],
             ],
-            'inventory:lots' => [
+            'inventory:categories' => [
                 'module' => 'Inventario',
-                'label'  => 'Productos: Lotes y Números de Serie',
+                'label'  => 'Configuraciones: Categorías',
                 'tables' => [
-                    'Webkul\\Inventory\\Filament\\Clusters\\Products\\Resources\\LotResource\\Pages\\ListLots',
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListProductCategoriesWithColor',
+                    'Webkul\\Inventory\\Filament\\Clusters\\Configurations\\Resources\\ProductCategoryResource\\Pages\\ListProductCategories',
                 ],
             ],
-            'inventory:scraps' => [
+            'inventory:warehouses' => [
                 'module' => 'Inventario',
-                'label'  => 'Operaciones: Desechos / Mermas',
+                'label'  => 'Configuraciones: Almacenes',
                 'tables' => [
-                    'Webkul\\Inventory\\Filament\\Clusters\\Operations\\Resources\\ScrapResource\\Pages\\ListScraps',
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListWarehousesClean',
+                    'Webkul\\Inventory\\Filament\\Clusters\\Configurations\\Resources\\WarehouseResource\\Pages\\ListWarehouses',
                 ],
             ],
             'invoices:customer_invoices' => [
@@ -131,7 +153,7 @@ class TableColumnManagerService
                 'module' => 'Contacto',
                 'label'  => 'Contactos: Listado',
                 'tables' => [
-                    'Aureus\\SaasManager\\Filament\\Tenant\\Pages\\RetailListPartners',
+                    'Aureus\\ContactsCustom\\Filament\\Pages\\RetailListPartners',
                     'Webkul\\Contact\\Filament\\Resources\\PartnerResource\\Pages\\ListPartners',
                 ],
             ],
@@ -146,12 +168,35 @@ class TableColumnManagerService
 
         try {
             $page = app($pageClass);
-            $resource = $pageClass::getResource();
+            $table = \Filament\Tables\Table::make($page);
 
+            // Preferir el método table() propio del override si existe (refleja columnas reales modificadas)
+            if (method_exists($page, 'table')) {
+                $table = $page->table($table);
+            } else {
+                $resource = $pageClass::getResource();
+                if (! class_exists($resource) || ! method_exists($resource, 'table')) {
+                    return [];
+                }
+                $table = $resource::table($table);
+            }
+
+            $columns = [];
+            static::collectLeafColumns($table->getColumns(), $columns);
+
+            if (! empty($columns)) {
+                return $columns;
+            }
+        } catch (\Throwable) {
+        }
+
+        // Respaldo al Resource base si el override requiere contexto de Livewire montado
+        try {
+            $page = app($pageClass);
+            $resource = $pageClass::getResource();
             if (! class_exists($resource) || ! method_exists($resource, 'table')) {
                 return [];
             }
-
             $table = $resource::table(\Filament\Tables\Table::make($page));
             $columns = [];
             static::collectLeafColumns($table->getColumns(), $columns);
@@ -329,7 +374,9 @@ class TableColumnManagerService
             }
 
             $fresh = $defaultByName->get($name);
-            $fresh['isToggled'] = (bool) ($item['isToggled'] ?? $fresh['isToggled']);
+            $isHidden = (bool) ($item['isHidden'] ?? false);
+            $fresh['isHidden'] = $isHidden;
+            $fresh['isToggled'] = $isHidden ? false : (bool) ($item['isToggled'] ?? $fresh['isToggled']);
             $merged[] = $fresh;
             $seen[$name] = true;
         }

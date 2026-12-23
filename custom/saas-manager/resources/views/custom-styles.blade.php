@@ -149,7 +149,7 @@
         }
     }
 
-    /* Column Manager más compacto, flujo vertical en 2 columnas (izquierda primero, luego derecha) */
+    /* Column Manager: la disposición (1 o 2 columnas) y el ancho se gestionan dinámicamente según la cantidad de ítems */
     .fi-ta-col-manager-dropdown .fi-dropdown-panel,
     .fi-ta-col-manager {
         overflow-x: hidden !important;
@@ -159,27 +159,9 @@
         max-height: 80vh !important;
     }
 
-    .fi-ta-col-manager-dropdown .fi-dropdown-panel {
-        width: 24rem !important;
-        max-width: 24rem !important;
-    }
-
     .fi-ta-col-manager {
         padding: 0.55rem 0.75rem !important;
         gap: 0.35rem !important;
-    }
-
-    div.fi-ta-col-manager > .fi-ta-col-manager-items.fi-grid.fi-grid-direction-col {
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        grid-template-rows: repeat(9, auto) !important;
-        grid-auto-flow: column !important;
-        gap: 0.15rem 0.75rem !important;
-        height: auto !important;
-        max-height: none !important;
-        block-size: auto !important;
-        max-block-size: none !important;
-        overflow: visible !important;
     }
 
     .fi-ta-col-manager-items > div {
@@ -199,7 +181,7 @@
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        gap: 0.5rem !important;
+        gap: 0.4rem !important;
         margin-top: 0.25rem !important;
         padding-top: 0.45rem !important;
     }

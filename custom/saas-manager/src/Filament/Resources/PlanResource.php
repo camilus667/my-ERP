@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -20,6 +21,10 @@ class PlanResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
 
     protected static ?string $navigationLabel = 'Planes';
+
+    protected static ?string $modelLabel = 'plan';
+
+    protected static ?string $pluralModelLabel = 'planes';
 
     public static function form(Schema $schema): Schema
     {
@@ -37,10 +42,20 @@ class PlanResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('name')->label('Nombre')->searchable(),
-                TextColumn::make('price')->label('Precio')->money('USD'),
-                TextColumn::make('max_users')->label('Usuarios'),
-                IconColumn::make('is_active')->label('Activo')->boolean(),
+                TextColumn::make('name')->label('Nombre')->searchable()->sortable(),
+                TextColumn::make('price')
+                    ->label('Precio US$')
+                    ->alignment(Alignment::Center)
+                    ->sortable()
+                    ->formatStateUsing(fn ($state): string => number_format((float) ($state ?? 0), 2, '.', ',')),
+                TextColumn::make('max_users')
+                    ->label('Usuarios')
+                    ->alignment(Alignment::Center)
+                    ->sortable(),
+                IconColumn::make('is_active')
+                    ->label('Activo')
+                    ->alignment(Alignment::Center)
+                    ->boolean(),
             ])
             ->recordActions([
                 EditAction::make(),

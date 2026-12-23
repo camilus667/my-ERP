@@ -7,40 +7,50 @@
 @once
     <style>
         .inv-var-row {
-            background: rgba(15, 23, 42, 0.025);
+            background: rgba(15, 23, 42, 0.045);
             transition: background 0.12s ease;
         }
         .dark .inv-var-row {
-            background: rgba(255, 255, 255, 0.022);
+            background: rgba(148, 163, 184, 0.075);
         }
         .inv-var-row:hover {
-            background: rgba(15, 23, 42, 0.045);
+            background: rgba(15, 23, 42, 0.075);
         }
         .dark .inv-var-row:hover {
-            background: rgba(255, 255, 255, 0.045);
+            background: rgba(148, 163, 184, 0.12);
         }
         .inv-var-row > td {
             padding: 0.29rem 6px !important;
-            border-top: 1px solid rgba(15, 23, 42, 0.06);
+            border-top: 1px solid rgba(15, 23, 42, 0.09);
             font-size: 0.84rem;
-            color: #1e293b;
+            color: #0f172a;
             white-space: nowrap;
             vertical-align: middle;
         }
         .dark .inv-var-row > td {
-            border-top: 1px solid rgba(255, 255, 255, 0.055);
-            color: #e2e8f0;
+            border-top: 1px solid rgba(255, 255, 255, 0.09);
+            color: #f1f5f9;
+        }
+        .inv-var-row > td:first-child {
+            border-left: 3px solid rgb(var(--primary-500, 59 130 246) / 0.65);
         }
         .inv-var-row > td.is-center {
             text-align: center;
             font-variant-numeric: tabular-nums;
         }
+        .inv-var-row > td.is-money {
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            padding-left: 14px !important;
+            padding-right: 14px !important;
+            min-width: 118px;
+        }
         .inv-var-row > td.is-code {
-            color: #64748b;
+            color: #475569;
             text-align: center;
         }
         .dark .inv-var-row > td.is-code {
-            color: #94a3b8;
+            color: #cbd5e1;
         }
         .inv-var-row > td.is-label {
             padding-left: 14px !important;
@@ -50,9 +60,9 @@
             text-overflow: ellipsis;
         }
         .inv-var-branch {
-            color: #94a3b8;
-            margin-right: 4px;
-            font-weight: 400;
+            color: rgb(var(--primary-500, 59 130 246) / 0.85);
+            margin-right: 5px;
+            font-weight: 600;
         }
         .inv-var-badge {
             display: inline-flex;
@@ -172,6 +182,7 @@
                 return ths.map((th) => {
                     const t = (th.textContent || '').trim().toUpperCase();
                     if (t === 'COD' || t === 'CÓDIGO' || t === 'CODIGO') return 'code';
+                    if (t.includes('BARRAS') || t.includes('BARCODE')) return 'barcode';
                     if (t.includes('PRODUCTO') || t.includes('NOMBRE')) return 'label';
                     if (t.includes('DISP')) return 'stock';
                     if (t.includes('TOTAL COSTO')) return 'total_cost';
@@ -214,18 +225,20 @@
                         switch (type) {
                             case 'code':
                                 return `<td class='is-code' title='${this.escapeHtml(r.reference)}'>${this.escapeHtml(r.reference)}</td>`;
+                            case 'barcode':
+                                return `<td class='is-code' title='${this.escapeHtml(r.barcode ?? '—')}'>${this.escapeHtml(r.barcode ?? '—')}</td>`;
                             case 'label':
                                 return `<td class='is-label' title='${this.escapeHtml(r.label)}'><span class='inv-var-branch'>↳</span>${this.escapeHtml(r.label)}</td>`;
                             case 'stock':
                                 return `<td class='is-center'><span class='inv-var-badge ${badgeClass}'>${this.escapeHtml(r.stock)}</span></td>`;
                             case 'cost':
-                                return `<td class='is-center'>${this.escapeHtml(r.cost ?? '0.00')}</td>`;
+                                return `<td class='is-money'>${this.escapeHtml(r.cost ?? '0.00')}</td>`;
                             case 'total_cost':
-                                return `<td class='is-center'>${this.escapeHtml(this.fmtNum(stockNum * costNum))}</td>`;
+                                return `<td class='is-money'>${this.escapeHtml(this.fmtNum(stockNum * costNum))}</td>`;
                             case 'price':
-                                return `<td class='is-center'>${this.escapeHtml(r.price ?? '0.00')}</td>`;
+                                return `<td class='is-money'>${this.escapeHtml(r.price ?? '0.00')}</td>`;
                             case 'total_price':
-                                return `<td class='is-center'>${this.escapeHtml(this.fmtNum(stockNum * priceNum))}</td>`;
+                                return `<td class='is-money'>${this.escapeHtml(this.fmtNum(stockNum * priceNum))}</td>`;
                             default:
                                 return `<td class='is-center'></td>`;
                         }

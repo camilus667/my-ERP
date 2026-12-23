@@ -18,6 +18,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,10 @@ class TenantResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
     protected static ?string $navigationLabel = 'Empresas';
+
+    protected static ?string $modelLabel = 'empresa';
+
+    protected static ?string $pluralModelLabel = 'empresas';
 
     public static function form(Schema $schema): Schema
     {
@@ -72,16 +77,17 @@ class TenantResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('name')->label('Empresa')->searchable(),
-                TextColumn::make('slug')->label('Slug'),
-                TextColumn::make('admin_email')->label('Admin'),
-                TextColumn::make('status')->label('Estado')->badge(),
+                TextColumn::make('name')->label('Empresa')->searchable()->sortable(),
+                TextColumn::make('slug')->label('Slug')->alignment(Alignment::Center),
+                TextColumn::make('admin_email')->label('Admin')->searchable(),
+                TextColumn::make('status')->label('Estado')->badge()->alignment(Alignment::Center),
             ])
             ->recordActions([
                 Action::make('impersonate')
                     ->label('Entrar')
                     ->icon('heroicon-o-arrow-right-on-rectangle')
-                    ->url(fn (Tenant $record) => '/saas/impersonate?token=' . ImpersonationController::generateToken($record)),
+                    ->url(fn (Tenant $record) => '/saas/impersonate?token=' . ImpersonationController::generateToken($record))
+                    ->openUrlInNewTab(),
                 EditAction::make(),
                 ActionGroup::make([
                     Action::make('product_settings')

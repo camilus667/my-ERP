@@ -77,6 +77,7 @@ class ProductVariantsController extends Controller
                 'id'        => $variant->id,
                 'label'     => $label,
                 'reference' => $variant->reference ?: '—',
+                'barcode'   => $variant->barcode ?: '—',
                 'cost'      => number_format($costNum, 2, '.', ','),
                 'cost_num'  => $costNum,
                 'price'     => number_format($priceNum, 2, '.', ','),

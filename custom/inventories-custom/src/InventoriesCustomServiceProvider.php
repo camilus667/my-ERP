@@ -14,13 +14,17 @@ use Aureus\InventoriesCustom\Filament\Overrides\EditProductCategoryWithColor;
 use Aureus\InventoriesCustom\Filament\Overrides\EditProductWithQuickSetup;
 use Aureus\InventoriesCustom\Filament\Overrides\ListProductCategoriesWithColor;
 use Aureus\InventoriesCustom\Filament\Overrides\ListProductsWithQuickSetup;
+use Aureus\InventoriesCustom\Filament\Overrides\ListReceiptsClean;
+use Aureus\InventoriesCustom\Filament\Overrides\ListScrapsClean;
 use Aureus\InventoriesCustom\Filament\Overrides\ListWarehousesClean;
 use Aureus\InventoriesCustom\Filament\Overrides\ManageAttributesOrdered;
 use Aureus\InventoriesCustom\Filament\Overrides\ManageMovesOrdered;
 use Aureus\InventoriesCustom\Filament\Overrides\ManageQuantitiesSimplified;
 use Aureus\InventoriesCustom\Filament\Overrides\ManageVariantsOrdered;
+use Aureus\InventoriesCustom\Filament\Overrides\OverviewClean;
 use Aureus\InventoriesCustom\Filament\Overrides\ReportingManageMovesClean;
 use Aureus\InventoriesCustom\Filament\Overrides\ReportingManageQuantitiesClean;
+use Aureus\InventoriesCustom\Filament\Overrides\ViewProductAttributeWithOptions;
 use Aureus\InventoriesCustom\Filament\Overrides\ViewProductCategoryWithColor;
 use Aureus\InventoriesCustom\Filament\Overrides\ViewProductWithQuickSetup;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +60,31 @@ class InventoriesCustomServiceProvider extends ServiceProvider
             $this->app->bind(
                 \Webkul\Inventory\Filament\Clusters\Configurations\Resources\ProductAttributeResource\Pages\EditProductAttribute::class,
                 EditProductAttributeWithOrder::class,
+            );
+            $this->app->bind(
+                \Webkul\Inventory\Filament\Clusters\Configurations\Resources\ProductAttributeResource\Pages\ViewProductAttribute::class,
+                ViewProductAttributeWithOptions::class,
+            );
+        }
+
+        if (class_exists(\Webkul\Inventory\Filament\Pages\Overview::class)) {
+            $this->app->bind(
+                \Webkul\Inventory\Filament\Pages\Overview::class,
+                OverviewClean::class,
+            );
+        }
+
+        if (class_exists(\Webkul\Inventory\Filament\Clusters\Operations\Resources\ReceiptResource\Pages\ListReceipts::class)) {
+            $this->app->bind(
+                \Webkul\Inventory\Filament\Clusters\Operations\Resources\ReceiptResource\Pages\ListReceipts::class,
+                ListReceiptsClean::class,
+            );
+        }
+
+        if (class_exists(\Webkul\Inventory\Filament\Clusters\Operations\Resources\ScrapResource\Pages\ListScraps::class)) {
+            $this->app->bind(
+                \Webkul\Inventory\Filament\Clusters\Operations\Resources\ScrapResource\Pages\ListScraps::class,
+                ListScrapsClean::class,
             );
         }
 
@@ -142,15 +171,36 @@ class InventoriesCustomServiceProvider extends ServiceProvider
 
         $this->registerCleanQuantityCasts();
         $this->registerSpanishLabelOverrides();
+
+        \Filament\Support\Facades\FilamentView::registerRenderHook(
+            \Filament\View\PanelsRenderHook::HEAD_END,
+            static fn (): \Illuminate\Support\HtmlString => new \Illuminate\Support\HtmlString(
+                '<style>'
+                . 'li:has(> a[href$="/operations/quantities"]), a[href$="/operations/quantities"], li:has(> a[href$="/operations/deliveries"]), a[href$="/operations/deliveries"], li:has(> a[href$="/configurations/uom-categories"]), a[href$="/configurations/uom-categories"], li:has(> a[href$="/configurations/u-o-m-categories"]), a[href$="/configurations/u-o-m-categories"] { display: none !important; }'
+                . '.inv-tabs-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 0.75rem !important; width: 100% !important; flex-wrap: wrap !important; }'
+                . '.inv-tabs-row > .fi-tabs, .inv-tabs-row > .fi-sc-tabs, .inv-tabs-row > nav { margin-bottom: 0 !important; flex: 0 1 auto !important; }'
+                . '.inv-tabs-row > .inv-subnav-action-slot { margin-left: auto !important; display: inline-flex !important; align-items: center !important; }'
+                . '</style>'
+            ),
+        );
+
+        \Filament\Support\Facades\FilamentView::registerRenderHook(
+            \Filament\View\PanelsRenderHook::BODY_END,
+            static fn (): \Illuminate\Contracts\View\View => view('inventories-custom::partials.variants-quick-setup-btn'),
+        );
     }
 
     protected function registerSpanishLabelOverrides(): void
     {
         $this->app->booted(function (): void {
             $translator = $this->app->make('translator');
+            $translator->load('products', 'enums/attribute-type', 'es');
             $translator->load('products', 'enums/product-type', 'es');
             $translator->load('products', 'filament/resources/product/pages/list-products', 'es');
             $translator->addLines([
+                'enums/attribute-type.radio'                                  => 'Botones',
+                'enums/attribute-type.select'                                 => 'Lista',
+                'enums/attribute-type.color'                                  => 'Color',
                 'enums/product-type.goods'                                    => 'Productos',
                 'enums/product-type.service'                                  => 'Servicio',
                 'filament/resources/product/pages/list-products.tabs.goods'   => 'Productos',

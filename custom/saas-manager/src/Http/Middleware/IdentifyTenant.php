@@ -22,6 +22,15 @@ class IdentifyTenant
         $host = $request->getHost();
         $centralDomains = config('saas.central_domains', ['127.0.0.1', 'localhost']);
 
+        $isLocalHost = in_array($host, ['127.0.0.1', 'localhost'], true);
+        $isHttpsRequest = $request->isSecure()
+            || (strtolower((string) $request->header('X-Forwarded-Proto', '')) === 'https')
+            || str_contains((string) $request->header('CF-Visitor', ''), 'https');
+
+        if (! $isLocalHost && ! $isHttpsRequest) {
+            return redirect()->away('https://' . $request->getHttpHost() . $request->getRequestUri(), 301);
+        }
+
         $schemeAndHost = $request->getSchemeAndHttpHost();
         Config::set('app.url', $schemeAndHost);
         Config::set('filesystems.disks.public.url', "{$schemeAndHost}/saas/storage");
@@ -142,6 +151,23 @@ class IdentifyTenant
         }
         Config::set('filesystems.disks.public.root', $tenantPublicPath);
         Storage::forgetDisk('public');
+
+        // Usar el nombre real de la empresa en las pestañas del navegador (<title>) y marca
+        $displayName = null;
+        try {
+            if (DB::getSchemaBuilder()->hasTable('companies')) {
+                $displayName = DB::table('companies')->orderBy('id')->value('name');
+            }
+        } catch (\Throwable) {
+        }
+        $displayName = trim((string) ($displayName ?: $tenant->name));
+        if ($displayName !== '') {
+            Config::set('app.name', $displayName);
+            try {
+                Filament::getPanel('admin')?->brandName($displayName);
+            } catch (\Throwable) {
+            }
+        }
 
         self::pruneUninstalledPluginComponents();
     }

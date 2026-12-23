@@ -32,6 +32,13 @@ trait ConfiguresAttributeOrderForm
 
         $orderSection = Section::make('Orden en POS Moderno')
             ->compact()
+            ->hidden(function ($get, $record): bool {
+                $type = $get('type') ?? ($record?->type ?? null);
+                $typeVal = is_object($type) && isset($type->value) ? (string) $type->value : (string) $type;
+                $name = mb_strtolower(trim((string) ($get('name') ?? ($record?->name ?? ''))));
+
+                return $typeVal === 'color' || $name === 'color';
+            })
             ->schema([
                 Toggle::make('pos_manual_order')
                     ->label('Priorizar orden manual en POS')
@@ -72,6 +79,7 @@ trait ConfiguresAttributeOrderForm
             if ($component instanceof Repeater) {
                 $component
                     ->compact()
+                    ->addActionLabel('Añadir opción')
                     ->orderColumn('sort')
                     ->reorderable(true)
                     ->reorderableWithDragAndDrop(true)

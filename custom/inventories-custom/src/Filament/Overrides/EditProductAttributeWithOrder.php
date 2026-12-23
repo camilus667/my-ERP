@@ -3,6 +3,7 @@
 namespace Aureus\InventoriesCustom\Filament\Overrides;
 
 use Aureus\PosModern\Models\PosModernAttributeSetting;
+use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Webkul\Inventory\Filament\Clusters\Configurations\Resources\ProductAttributeResource\Pages\EditProductAttribute;
 
@@ -18,6 +19,26 @@ class EditProductAttributeWithOrder extends EditProductAttribute
     public function form(Schema $schema): Schema
     {
         return $this->applyCompactAttributeLayout(parent::form($schema));
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return array_merge([
+            Action::make('topSave')
+                ->label('Guardar')
+                ->icon('heroicon-m-check')
+                ->color('primary')
+                ->action(fn () => $this->save()),
+            Action::make('topCancel')
+                ->label('Cancelar')
+                ->color('gray')
+                ->url(static::getResource()::getUrl('index')),
+        ], parent::getHeaderActions());
+    }
+
+    protected function getFormActions(): array
+    {
+        return [];
     }
 
     protected function mutateFormDataBeforeFill(array $data): array

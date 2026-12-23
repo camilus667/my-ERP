@@ -2,6 +2,7 @@
 
 namespace Aureus\InventoriesCustom\Filament\Overrides;
 
+use Aureus\InventoriesCustom\Filament\Actions\QuickProductSetupAction;
 use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
@@ -80,11 +81,7 @@ class ReportingManageQuantitiesClean extends ManageQuantities
             'low_stock' => PresetView::make('Stock bajo')
                 ->favorite()
                 ->icon('heroicon-o-exclamation-triangle')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereRaw("{$stockSql} > 0 AND {$stockSql} <= 5")),
-            'out_of_stock' => PresetView::make('Sin stock')
-                ->favorite()
-                ->icon('heroicon-o-x-circle')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereRaw("{$stockSql} <= 0")),
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereRaw("{$stockSql} <= 5")),
         ];
     }
 
@@ -114,7 +111,8 @@ class ReportingManageQuantitiesClean extends ManageQuantities
                     ->searchable()
                     ->sortable()
                     ->limit(44)
-                    ->tooltip(fn ($record): ?string => $record?->name),
+                    ->tooltip(fn ($record): ?string => $record?->name)
+                    ->url(fn ($record): string => url("/admin/inventory/products/products/{$record->id}/edit")),
                 TextColumn::make('category.name')
                     ->label('Categoría')
                     ->placeholder('—')
@@ -147,29 +145,29 @@ class ReportingManageQuantitiesClean extends ManageQuantities
                     ->placeholder('—')
                     ->alignment(Alignment::Center)
                     ->state(fn ($record): string => $this->formatPriceOrRange($record, 'cost'))
-                    ->extraHeaderAttributes(['style' => $compactStyle])
-                    ->extraCellAttributes(['style' => $compactStyle]),
+                    ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;'])
+                    ->extraCellAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;']),
                 TextColumn::make('total_costo')
                     ->label("Total Costo {$currencySymbol}")
                     ->alignment(Alignment::Center)
                     ->state(fn ($record): float => $this->productTotalValue($record, 'cost'))
                     ->formatStateUsing(fn ($state): string => number_format((float) $state, 2, '.', ','))
-                    ->extraHeaderAttributes(['style' => $compactStyle, 'title' => 'Suma de disponible × costo unitario'])
-                    ->extraCellAttributes(['style' => $compactStyle]),
+                    ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;', 'title' => 'Suma de disponible × costo unitario'])
+                    ->extraCellAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;']),
                 TextColumn::make('price')
                     ->label("Precio {$currencySymbol}")
                     ->placeholder('—')
                     ->alignment(Alignment::Center)
                     ->state(fn ($record): string => $this->formatPriceOrRange($record, 'price'))
-                    ->extraHeaderAttributes(['style' => $compactStyle])
-                    ->extraCellAttributes(['style' => $compactStyle]),
+                    ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;'])
+                    ->extraCellAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;']),
                 TextColumn::make('total_venta')
                     ->label("Total Venta {$currencySymbol}")
                     ->alignment(Alignment::Center)
                     ->state(fn ($record): float => $this->productTotalValue($record, 'price'))
                     ->formatStateUsing(fn ($state): string => number_format((float) $state, 2, '.', ','))
-                    ->extraHeaderAttributes(['style' => $compactStyle, 'title' => 'Suma de disponible × precio unitario'])
-                    ->extraCellAttributes(['style' => $compactStyle]),
+                    ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;', 'title' => 'Suma de disponible × precio unitario'])
+                    ->extraCellAttributes(['class' => 'saas-money-col', 'style' => 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;']),
             ])
             ->filters([
                 SelectFilter::make('category_id')
@@ -183,7 +181,9 @@ class ReportingManageQuantitiesClean extends ManageQuantities
                     ->searchable()
                     ->preload(),
             ])
-            ->recordActions([])
+            ->recordActions([
+                QuickProductSetupAction::make()->iconButton()->tooltip('Carga Rápida'),
+            ])
             ->toolbarActions([]);
     }
 

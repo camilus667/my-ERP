@@ -57,6 +57,7 @@
             $rows[] = [
                 'label'     => ! empty($comboParts) ? implode(' · ', $comboParts) : $variant->name,
                 'reference' => $variant->reference ?: '—',
+                'barcode'   => $variant->barcode ?: '—',
                 'cost'      => number_format((float) ($variant->cost ?? 0), 2, '.', ','),
                 'price'     => number_format((float) ($variant->price ?? 0), 2, '.', ','),
                 'stock'     => $qtyClean,
@@ -188,6 +189,7 @@
                 <tr>
                     <th>Variante</th>
                     <th class="is-center" title="Código">Cod</th>
+                    <th class="is-center" title="Código de barras">Barras</th>
                     <th class="is-center">{{ $symbol ? "Costo {$symbol}" : 'Costo' }}</th>
                     <th class="is-center">{{ $symbol ? "Precio {$symbol}" : 'Precio' }}</th>
                     <th class="is-center" title="Disponible">Disp.</th>
@@ -198,6 +200,7 @@
                     <tr>
                         <td class="is-label">{{ $r['label'] }}</td>
                         <td class="is-code is-center">{{ $r['reference'] }}</td>
+                        <td class="is-code is-center">{{ $r['barcode'] }}</td>
                         <td class="is-center">{{ $r['cost'] }}</td>
                         <td class="is-center">{{ $r['price'] }}</td>
                         <td class="is-center">

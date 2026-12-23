@@ -49,6 +49,7 @@ class QuickProductSetupAction
             ->label('Carga Rápida')
             ->icon('heroicon-o-bolt')
             ->color('primary')
+            ->extraAttributes(['class' => 'fi-quick-setup-btn'])
             ->modalHeading(fn (?Product $record = null): string => 'Carga Rápida — '.($resolve($record)->name ?? 'Producto'))
             ->modalSubmitActionLabel('Guardar')
             ->modalWidth(Width::FourExtraLarge)
@@ -185,8 +186,8 @@ class QuickProductSetupAction
                                 ->default($defaultRows)
                                 ->table([
                                     TableColumn::make('label')->label('Variante')->width('52%'),
-                                    TableColumn::make('cost')->label('Costo')->width('110px'),
-                                    TableColumn::make('price')->label('Precio')->width('110px'),
+                                    TableColumn::make('cost')->label('Costo '.self::resolveCurrencySymbol($product))->width('110px'),
+                                    TableColumn::make('price')->label('Precio '.self::resolveCurrencySymbol($product))->width('110px'),
                                     TableColumn::make('qty')->label('Stock')->width('145px'),
                                 ])
                                 ->schema([
@@ -616,6 +617,28 @@ class QuickProductSetupAction
         ]);
 
         return true;
+    }
+
+    protected static function resolveCurrencySymbol(Product $product): string
+    {
+        $currency = null;
+        if (class_exists(\Webkul\Security\Settings\CurrencySettings::class) && class_exists(\Webkul\Support\Models\Currency::class)) {
+            try {
+                $defaultCurrencyId = app(\Webkul\Security\Settings\CurrencySettings::class)->default_currency_id;
+                if ($defaultCurrencyId) {
+                    $currency = \Webkul\Support\Models\Currency::where('id', $defaultCurrencyId)->first(['name', 'symbol']);
+                }
+            } catch (\Throwable) {
+            }
+        }
+        if (! $currency && $product->company) {
+            $currency = $product->company->currency;
+        }
+        if (! $currency && class_exists(\Webkul\Support\Models\Company::class)) {
+            $currency = \Webkul\Support\Models\Company::with('currency')->orderBy('id')->first()?->currency;
+        }
+
+        return $currency?->symbol ?: ($currency?->name ?: config('app.currency', 'S/'));
     }
 
     protected static function defaultStockLocationId(Product $product): ?int

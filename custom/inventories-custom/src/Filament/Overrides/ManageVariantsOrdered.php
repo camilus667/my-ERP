@@ -26,15 +26,45 @@ class ManageVariantsOrdered extends ManageVariants
         return $this->simplifyProductInfolist(parent::infolist($schema));
     }
 
+    public function getPageClasses(): array
+    {
+        return array_merge(parent::getPageClasses(), ['inv-variants-page']);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return array_merge(
+            [QuickProductSetupAction::make(fn () => $this->getOwnerRecord())],
+            parent::getHeaderActions(),
+        );
+    }
+
     public function table(Table $table): Table
     {
         $table = self::relabelReferenceInTable(parent::table($table));
+        $compactStyle = 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap; text-align: center;';
+
+        $columns = $table->getColumns();
+        if (isset($columns['combinations'])) {
+            $columns['combinations']
+                ->label('Variante')
+                ->extraHeaderAttributes(['style' => 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap;'])
+                ->extraCellAttributes(['style' => 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap;']);
+        }
+        if (isset($columns['barcode'])) {
+            $columns['barcode']
+                ->label('Barras')
+                ->extraHeaderAttributes(['style' => $compactStyle, 'title' => 'Código de barras'])
+                ->extraCellAttributes(['style' => $compactStyle]);
+        }
+        if (isset($columns['category.name'])) {
+            $columns['category.name']
+                ->extraHeaderAttributes(['style' => $compactStyle])
+                ->extraCellAttributes(['style' => $compactStyle]);
+        }
+        $table->columns($columns);
 
         return $table
-            ->headerActions(array_merge(
-                [QuickProductSetupAction::make(fn () => $this->getOwnerRecord())],
-                $table->getHeaderActions()
-            ))
             ->modifyQueryUsing(function (Builder $query): Builder {
                 return VariantOrderHelper::applyVariantOrderToQuery(
                     $query,

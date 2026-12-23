@@ -123,6 +123,7 @@ class SaasManagerServiceProvider extends ServiceProvider
             $translator->load('*', 'validation', 'es');
             $translator->addLines([
                 'validation.min.array' => 'El campo :attribute debe tener al menos :min elementos.',
+                'validation.in'        => 'El valor seleccionado para :attribute no es válido.',
             ], 'es');
         });
 
@@ -374,6 +375,36 @@ class SaasManagerServiceProvider extends ServiceProvider
     padding-left: 6px !important;
     padding-right: 6px !important;
 }
+/* Ancho y espaciado global para columnas monetarias (costo, precio, totales) */
+.fi-ta-table thead th.fi-ta-header-cell.saas-money-col,
+.fi-ta-table tbody td.fi-ta-cell.saas-money-col {
+    min-width: 118px !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    white-space: nowrap !important;
+}
+/* Margen lateral global en primera y última columna de todas las tablas (Admin y SuperAdmin) */
+.fi-ta-table thead tr > th.fi-ta-header-cell:first-child,
+.fi-ta-table tbody tr > td.fi-ta-cell:first-child,
+.fi-ta-table thead tr > th.fi-ta-selection-cell:first-child,
+.fi-ta-table tbody tr > td.fi-ta-selection-cell:first-child,
+.fi-ta-table thead tr > th.fi-ta-header-cell:not(.fi-ta-selection-cell):first-child,
+.fi-ta-table tbody tr > td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell):first-child {
+    padding-left: 1.25rem !important;
+}
+.fi-ta-table thead tr > th.fi-ta-header-cell:last-child,
+.fi-ta-table tbody tr > td.fi-ta-cell:last-child,
+.fi-ta-table thead tr > th.fi-ta-actions-cell:last-child,
+.fi-ta-table tbody tr > td.fi-ta-actions-cell:last-child,
+.fi-ta-table thead tr > th.fi-ta-header-cell:not(.fi-ta-selection-cell):last-child,
+.fi-ta-table tbody tr > td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell):last-child {
+    padding-right: 1.25rem !important;
+}
+.fi-ta-table thead th.fi-ta-header-cell:first-child .fi-ta-header-cell-label,
+.fi-ta-table tbody td.fi-ta-cell:first-child .fi-ta-text,
+.fi-ta-table tbody td.fi-ta-cell:first-child .fi-ta-col-wrp {
+    padding-left: 0 !important;
+}
 .fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-text,
 .fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-icon,
 .fi-ta-table tbody td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell) .fi-ta-image,
@@ -394,6 +425,92 @@ class SaasManagerServiceProvider extends ServiceProvider
 .fi-ta-table {
     width: 100% !important;
     max-width: 100% !important;
+}
+/* Quitar doble flecha nativa en selects de barra de tabla y paginación */
+.fi-ta-header-toolbar select,
+.fi-ta-pagination select,
+.fi-pagination select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: none !important;
+}
+/* Icono compacto de Carga Rápida en todo el sistema */
+.fi-quick-setup-btn svg,
+.fi-quick-setup-btn .fi-btn-icon,
+.fi-quick-setup-btn .fi-icon-btn-icon {
+    width: 0.92rem !important;
+    height: 0.92rem !important;
+}
+.fi-icon-btn.fi-quick-setup-btn {
+    width: 1.55rem !important;
+    height: 1.55rem !important;
+    min-width: 1.55rem !important;
+    min-height: 1.55rem !important;
+    padding: 0.2rem !important;
+}
+/* Gestor de Columnas (Column Manager): 1 columna por defecto; 2 columnas automáticamente solo si hay muchos ítems (> 12) */
+.fi-dropdown-panel:has(.fi-ta-col-manager) {
+    width: max-content !important;
+    min-width: 240px !important;
+    max-width: min(94vw, 360px) !important;
+}
+.fi-dropdown-panel:has(.fi-ta-col-manager)[data-saas-cols="2"] {
+    min-width: 390px !important;
+    max-width: min(94vw, 520px) !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-items,
+.fi-ta-col-manager .fi-ta-col-manager-group-items,
+.fi-ta-col-manager-items.fi-grid,
+.fi-ta-col-manager-items.fi-grid-direction-col,
+div.fi-ta-col-manager > div.fi-ta-col-manager-items {
+    display: grid !important;
+    grid-template-columns: minmax(180px, 1fr) !important;
+    grid-auto-flow: row !important;
+    --cols-default: 1 !important;
+    --cols-sm: 1 !important;
+    --cols-md: 1 !important;
+    --cols-lg: 1 !important;
+    --cols-xl: 1 !important;
+    columns: unset !important;
+    column-count: unset !important;
+    column-gap: 1.25rem !important;
+    row-gap: 0.4rem !important;
+}
+.fi-dropdown-panel[data-saas-cols="2"] .fi-ta-col-manager .fi-ta-col-manager-items,
+.fi-dropdown-panel[data-saas-cols="2"] .fi-ta-col-manager .fi-ta-col-manager-group-items,
+.fi-dropdown-panel[data-saas-cols="2"] .fi-ta-col-manager-items.fi-grid,
+.fi-dropdown-panel[data-saas-cols="2"] .fi-ta-col-manager-items.fi-grid-direction-col,
+.fi-dropdown-panel[data-saas-cols="2"] div.fi-ta-col-manager > div.fi-ta-col-manager-items {
+    grid-template-columns: repeat(2, minmax(150px, 1fr)) !important;
+    --cols-default: 2 !important;
+    --cols-sm: 2 !important;
+    --cols-md: 2 !important;
+    --cols-lg: 2 !important;
+    --cols-xl: 2 !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-items > div {
+    display: block !important;
+    width: auto !important;
+    grid-column: span 1 / span 1 !important;
+    margin: 0 !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-item {
+    break-inside: avoid !important;
+    white-space: nowrap !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-actions-ctn {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.35rem !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-actions-ctn .fi-btn {
+    white-space: nowrap !important;
+    padding-left: 0.55rem !important;
+    padding-right: 0.55rem !important;
+    font-size: 0.78rem !important;
 }
 .fi-ta-table thead th.fi-ta-header-cell .fi-ta-header-cell-label,
 .fi-ta-table thead th.fi-ta-header-cell-sort-btn {
@@ -550,6 +667,55 @@ class SaasManagerServiceProvider extends ServiceProvider
         font-size: 0.8125rem !important;
     }
 }
+/* Mantener las tablas dentro de modales SIEMPRE como tablas (con scroll horizontal) incluso en móviles */
+.fi-modal .fi-fo-table-repeater,
+.fi-modal .fi-ta-content-ctn,
+.fi-modal .fi-ta-content {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    max-width: 100% !important;
+}
+.fi-modal .fi-fo-table-repeater > table {
+    display: table !important;
+    width: 100% !important;
+    min-width: max-content !important;
+}
+.fi-modal .fi-fo-table-repeater > table > thead {
+    display: table-header-group !important;
+}
+.fi-modal .fi-fo-table-repeater > table > tbody {
+    display: table-row-group !important;
+}
+.fi-modal .fi-fo-table-repeater > table > tbody > tr {
+    display: table-row !important;
+    padding: 0 !important;
+    gap: 0 !important;
+}
+.fi-modal .fi-fo-table-repeater > table > thead > tr > th,
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td {
+    display: table-cell !important;
+    padding: 0.35rem 0.5rem !important;
+    vertical-align: middle !important;
+    white-space: nowrap !important;
+}
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td.fi-hidden {
+    display: none !important;
+}
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-fo-field-label-content,
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-in-entry-label-content {
+    display: none !important;
+}
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-fo-field,
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-in-entry {
+    row-gap: 0 !important;
+}
+.fi-modal .fi-fo-table-repeater > table .fi-fo-table-repeater-actions {
+    padding: 0.25rem 0.4rem !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    column-gap: 0.35rem !important;
+}
 @media (max-width: 639px) {
     .fi-header > div:first-child {
         display: flex !important;
@@ -583,6 +749,22 @@ class SaasManagerServiceProvider extends ServiceProvider
     }
     .fi-ta-table {
         font-size: 0.78rem !important;
+    }
+    .fi-ta-table thead tr > th.fi-ta-header-cell:first-child,
+    .fi-ta-table tbody tr > td.fi-ta-cell:first-child,
+    .fi-ta-table thead tr > th.fi-ta-selection-cell:first-child,
+    .fi-ta-table tbody tr > td.fi-ta-selection-cell:first-child,
+    .fi-ta-table thead tr > th.fi-ta-header-cell:not(.fi-ta-selection-cell):first-child,
+    .fi-ta-table tbody tr > td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell):first-child {
+        padding-left: 0.75rem !important;
+    }
+    .fi-ta-table thead tr > th.fi-ta-header-cell:last-child,
+    .fi-ta-table tbody tr > td.fi-ta-cell:last-child,
+    .fi-ta-table thead tr > th.fi-ta-actions-cell:last-child,
+    .fi-ta-table tbody tr > td.fi-ta-actions-cell:last-child,
+    .fi-ta-table thead tr > th.fi-ta-header-cell:not(.fi-ta-selection-cell):last-child,
+    .fi-ta-table tbody tr > td.fi-ta-cell:not(.fi-ta-selection-cell):not(.fi-ta-actions-cell):last-child {
+        padding-right: 0.75rem !important;
     }
     .fi-ta-table tbody td.fi-ta-cell .fi-ta-image img {
         height: 1.5rem !important;
@@ -772,6 +954,30 @@ HTML),
 HTML),
         );
 
+        // Aplicar columnas guardadas en BD antes del primer render (al montar la tabla)
+        Livewire::listen('mount', function ($component): void {
+            if (! method_exists($component, 'getTableColumnsSessionKey')) {
+                return;
+            }
+
+            try {
+                if (! session()->has($component->getTableColumnsSessionKey())) {
+                    $tenantId = TableColumnManagerService::resolveCurrentTenantId();
+                    $tableKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
+                    $saved = TableColumnManagerService::getEffectiveConfig($tableKey, $tenantId);
+
+                    if ($saved && ! empty($saved->columns_state)) {
+                        $merged = TableColumnManagerService::mergeWithDefault(
+                            $saved->columns_state,
+                            $component->getDefaultTableColumnState()
+                        );
+                        $component->applyTableColumnManager($merged, (bool) $saved->was_reordered);
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        });
+
         // Limpiar celdas numéricas de Productos (quitar US$/Units de celdas y mostrar moneda dinámica en el título)
         Livewire::listen('render', function ($component): void {
             if (
@@ -809,6 +1015,37 @@ HTML),
 
                 $table = $component->getTable();
 
+                // Aplicar ocultamiento estricto (isHidden) definido en SuperAdmin -> Columnas por Defecto
+                if (method_exists($component, 'getTableColumnsSessionKey')) {
+                    try {
+                        $canonicalKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
+                        $globalCfg = TableColumnManagerService::getEffectiveConfig($canonicalKey, null);
+                        if ($globalCfg && ! empty($globalCfg->columns_state)) {
+                            $hiddenNames = [];
+                            foreach ($globalCfg->columns_state as $colState) {
+                                if (! empty($colState['isHidden']) && ! empty($colState['name'])) {
+                                    $hiddenNames[] = (string) $colState['name'];
+                                }
+                            }
+                            if (! empty($hiddenNames)) {
+                                foreach ($table->getColumns() as $colObj) {
+                                    if (in_array($colObj->getName(), $hiddenNames, true)) {
+                                        $colObj->hidden(true)->toggleable(false);
+                                    }
+                                }
+                                if (isset($component->tableColumns) && is_array($component->tableColumns)) {
+                                    $component->tableColumns = array_values(array_filter(
+                                        $component->tableColumns,
+                                        fn ($c): bool => ! in_array((string) ($c['name'] ?? ''), $hiddenNames, true)
+                                    ));
+                                    session()->put($component->getTableColumnsSessionKey(), $component->tableColumns);
+                                }
+                            }
+                        }
+                    } catch (\Throwable) {
+                    }
+                }
+
                 $currency = null;
                 if (class_exists(\Webkul\Security\Settings\CurrencySettings::class) && class_exists(\Webkul\Support\Models\Currency::class)) {
                     try {
@@ -844,6 +1081,8 @@ HTML),
                     $lowerLabel = mb_strtolower(trim($baseLabel));
 
                     $uniformCompactStyle = 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap; text-align: center;';
+                    $moneyStyle = 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;';
+                    $moneyColNames = ['price', 'cost', 'unit_price', 'cost_price', 'list_price', 'standard_price', 'total_costo', 'total_venta', 'amount_total', 'amount_untaxed', 'amount_tax'];
 
                     // Abreviar etiquetas largas globalmente en cualquier tabla del sistema
                     if ($name === 'images' || $lowerLabel === 'imágenes' || $lowerLabel === 'imagenes') {
@@ -872,8 +1111,8 @@ HTML),
                             ->label("{$cleanLabel} {$currencySymbol}")
                             ->suffix(null)
                             ->alignment(Alignment::Center)
-                            ->extraHeaderAttributes(['style' => $uniformCompactStyle])
-                            ->extraCellAttributes(['style' => $uniformCompactStyle])
+                            ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
+                            ->extraCellAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
                             ->formatStateUsing(function ($state, $record) use ($name): string {
                                 if ($record && ! $record->parent_id && method_exists($record, 'variants')) {
                                     $variants = $record->relationLoaded('variants') ? $record->variants : $record->variants()->get([$name]);
@@ -895,6 +1134,10 @@ HTML),
 
                                 return ($state === null || $state === '') ? '—' : number_format((float) $state, 2, '.', ',');
                             });
+                    } elseif (in_array($name, $moneyColNames, true)) {
+                        $column
+                            ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
+                            ->extraCellAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true);
                     } elseif ($isProductTable && $name === 'variants_count') {
                         $column
                             ->alignment(Alignment::Center)

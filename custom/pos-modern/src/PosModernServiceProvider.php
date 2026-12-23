@@ -2,6 +2,7 @@
 
 namespace Aureus\PosModern;
 
+use Aureus\PosModern\Filament\Overrides\PosDashboardClean;
 use Aureus\PosModern\Filament\Resources\PosModernDiscountResource;
 use Filament\Navigation\NavigationItem;
 use Filament\Panel;
@@ -11,6 +12,13 @@ class PosModernServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        if (class_exists(\Webkul\PointOfSale\Filament\Admin\Pages\Dashboard::class)) {
+            $this->app->bind(
+                \Webkul\PointOfSale\Filament\Admin\Pages\Dashboard::class,
+                PosDashboardClean::class,
+            );
+        }
+
         Panel::configureUsing(function (Panel $panel): void {
             if ($panel->getId() === 'admin') {
                 $panel->resources([
