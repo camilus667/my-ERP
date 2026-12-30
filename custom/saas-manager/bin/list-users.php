@@ -26,7 +26,7 @@ $detectPass = static function (?string $hash): string {
     if (! $hash) {
         return '(sin clave)';
     }
-    foreach (['admin123', 'admin', 'superadmin123', 'superadmin', 'demo123', 'password', '12345678', '123456'] as $candidate) {
+    foreach (['admin123', 'admin', 'superadmin123', 'superadmin', 'demo123', 'password', '12345678', '123456', 'l6YW0BKuUlDu'] as $candidate) {
         if (password_verify($candidate, $hash)) {
             return $candidate;
         }

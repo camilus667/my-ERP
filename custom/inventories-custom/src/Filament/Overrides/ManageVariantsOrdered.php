@@ -53,7 +53,7 @@ class ManageVariantsOrdered extends ManageVariants
         }
         if (isset($columns['barcode'])) {
             $columns['barcode']
-                ->label('Barras')
+                ->label('Cod. Barras')
                 ->extraHeaderAttributes(['style' => $compactStyle, 'title' => 'Código de barras'])
                 ->extraCellAttributes(['style' => $compactStyle]);
         }

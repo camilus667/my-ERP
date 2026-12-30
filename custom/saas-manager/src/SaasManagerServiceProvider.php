@@ -85,6 +85,20 @@ class SaasManagerServiceProvider extends ServiceProvider
             );
         }
 
+        if (class_exists(\Webkul\Security\Filament\Resources\UserResource\Pages\CreateUser::class)) {
+            $this->app->bind(
+                \Webkul\Security\Filament\Resources\UserResource\Pages\CreateUser::class,
+                \Aureus\SaasManager\Filament\Overrides\CreateUserClean::class,
+            );
+        }
+
+        if (class_exists(\Webkul\Security\Filament\Resources\UserResource\Pages\EditUser::class)) {
+            $this->app->bind(
+                \Webkul\Security\Filament\Resources\UserResource\Pages\EditUser::class,
+                \Aureus\SaasManager\Filament\Overrides\EditUserClean::class,
+            );
+        }
+
         // Registrar página "Mi Empresa" en la barra de Configuración del panel admin
         Panel::configureUsing(function (Panel $panel): void {
             if ($panel->getId() === 'admin') {
@@ -125,6 +139,11 @@ class SaasManagerServiceProvider extends ServiceProvider
                 'validation.min.array' => 'El campo :attribute debe tener al menos :min elementos.',
                 'validation.in'        => 'El valor seleccionado para :attribute no es válido.',
             ], 'es');
+            $translator->load('filament-tables', 'table', 'es');
+            $translator->addLines([
+                'table.column_manager.actions.reset.label' => 'Resetear',
+                'table.column_manager.actions.apply.label' => 'Aplicar',
+            ], 'es', 'filament-tables');
         });
 
         // Inyectar estilos personalizados en el panel sin modificar el core
@@ -435,6 +454,50 @@ class SaasManagerServiceProvider extends ServiceProvider
     appearance: none !important;
     background-image: none !important;
 }
+/* Fila de Descuentos POS con espaciado uniforme exacto (sin huecos por ToggleButtons/Toggle) */
+.pos-discount-row-section .fi-section-content.fi-grid {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-end !important;
+    gap: 1rem !important;
+}
+.pos-discount-row-section .fi-section-content.fi-grid > .fi-grid-col {
+    width: auto !important;
+    min-width: 0 !important;
+    grid-column: unset !important;
+}
+.pos-discount-row-section .fi-grid-col:has(.pos-disc-name) {
+    flex: 2 1 200px !important;
+}
+.pos-discount-row-section .fi-grid-col:has(.pos-disc-amount) {
+    flex: 0 0 110px !important;
+}
+.pos-discount-row-section .fi-grid-col:has(.pos-disc-unit) {
+    flex: 0 0 auto !important;
+}
+.pos-discount-row-section .fi-grid-col:has(.pos-disc-scope) {
+    flex: 1.4 1 180px !important;
+}
+.pos-discount-row-section .fi-grid-col:has(.pos-disc-toggle) {
+    flex: 0 0 auto !important;
+    padding-bottom: 0.25rem !important;
+}
+/* Ocultar barra inferior de acciones de formulario desde el primer frame (evitar parpadeo al moverlas arriba junto a Borrar) */
+.fi-page-content form.fi-sc-form .fi-grid-col:has(> .fi-sc-component > .fi-sc-actions),
+.fi-page-content form.fi-sc-form .fi-sc-actions {
+    visibility: hidden !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}
+.fi-modal .fi-sc-actions {
+    visibility: visible !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+}
 /* Icono compacto de Carga Rápida en todo el sistema */
 .fi-quick-setup-btn svg,
 .fi-quick-setup-btn .fi-btn-icon,
@@ -494,6 +557,12 @@ div.fi-ta-col-manager > div.fi-ta-col-manager-items {
     width: auto !important;
     grid-column: span 1 / span 1 !important;
     margin: 0 !important;
+}
+.fi-ta-col-manager .fi-ta-col-manager-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.75rem !important;
 }
 .fi-ta-col-manager .fi-ta-col-manager-item {
     break-inside: avoid !important;
@@ -667,18 +736,21 @@ div.fi-ta-col-manager > div.fi-ta-col-manager-items {
         font-size: 0.8125rem !important;
     }
 }
-/* Mantener las tablas dentro de modales SIEMPRE como tablas (con scroll horizontal) incluso en móviles */
+/* Mantener las tablas dentro de modales SIEMPRE como tablas (ajustadas al modal en PC y con scroll horizontal en móviles) */
 .fi-modal .fi-fo-table-repeater,
 .fi-modal .fi-ta-content-ctn,
 .fi-modal .fi-ta-content {
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch !important;
     max-width: 100% !important;
+    width: 100% !important;
 }
 .fi-modal .fi-fo-table-repeater > table {
     display: table !important;
     width: 100% !important;
-    min-width: max-content !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
 }
 .fi-modal .fi-fo-table-repeater > table > thead {
     display: table-header-group !important;
@@ -691,13 +763,19 @@ div.fi-ta-col-manager > div.fi-ta-col-manager-items {
     padding: 0 !important;
     gap: 0 !important;
 }
-.fi-modal .fi-fo-table-repeater > table > thead > tr > th,
-.fi-modal .fi-fo-table-repeater > table > tbody > tr > td {
+.fi-modal .fi-fo-table-repeater > table > thead > tr > th {
     display: table-cell !important;
-    padding: 0.35rem 0.5rem !important;
+    padding: 0.45rem 0.6rem !important;
     vertical-align: middle !important;
     white-space: nowrap !important;
 }
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td {
+    display: table-cell !important;
+    padding: 0.4rem 0.6rem !important;
+    vertical-align: middle !important;
+    white-space: normal !important;
+}
+.fi-modal .fi-fo-table-repeater > table > thead > tr > th.fi-hidden,
 .fi-modal .fi-fo-table-repeater > table > tbody > tr > td.fi-hidden {
     display: none !important;
 }
@@ -709,12 +787,21 @@ div.fi-ta-col-manager > div.fi-ta-col-manager-items {
 .fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-in-entry {
     row-gap: 0 !important;
 }
+.fi-modal .fi-fo-table-repeater > table > tbody > tr > td .fi-input-wrp {
+    min-width: 78px !important;
+}
 .fi-modal .fi-fo-table-repeater > table .fi-fo-table-repeater-actions {
     padding: 0.25rem 0.4rem !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     column-gap: 0.35rem !important;
+    white-space: nowrap !important;
+}
+@media (max-width: 639px) {
+    .fi-modal .fi-fo-table-repeater > table {
+        min-width: 480px !important;
+    }
 }
 @media (max-width: 639px) {
     .fi-header > div:first-child {
@@ -949,29 +1036,100 @@ HTML),
             observer.observe(document.body, { childList: true, subtree: true });
         });
     }
+
+    // Mover botones Guardar/Crear y Cancelar al encabezado junto a Borrar en todos los formularios de edición/creación (Filament v4 + v3)
+    function placeHeaderFormActions() {
+        const page = document.querySelector('.fi-page');
+        if (!page) return;
+        const form = page.querySelector('form.fi-sc-form, form.fi-form, .fi-page-content form');
+        if (!form) return;
+
+        // No tocar formularios dentro de modales
+        if (form.closest('.fi-modal')) return;
+
+        const formActions = form.querySelector('.fi-sc-actions, .fi-form-actions');
+        if (!formActions) return;
+
+        const header = page.querySelector('.fi-header');
+        if (!header) return;
+
+        let actionsCtn = header.querySelector('.fi-header-actions-ctn .fi-ac, .fi-header-actions-ctn');
+        if (!actionsCtn) {
+            const ctn = document.createElement('div');
+            ctn.className = 'fi-header-actions-ctn';
+            const inner = document.createElement('div');
+            inner.className = 'fi-ac fi-align-end';
+            ctn.appendChild(inner);
+            header.appendChild(ctn);
+            actionsCtn = inner;
+        }
+
+        const acGroup = formActions.querySelector('.fi-ac') || formActions;
+        const buttons = Array.from(acGroup.querySelectorAll(':scope > button, :scope > a'));
+        if (!buttons.length) return;
+
+        if (!form.id) {
+            form.id = 'saas-page-form-' + Math.random().toString(36).slice(2, 8);
+        }
+
+        // Insertar al inicio de la barra derecha (antes de Borrar)
+        let slot = actionsCtn.querySelector('.saas-header-form-actions');
+        if (!slot) {
+            slot = document.createElement('div');
+            slot.className = 'saas-header-form-actions';
+            slot.style.cssText = 'display:inline-flex; align-items:center; gap:0.5rem; flex-wrap:wrap;';
+            actionsCtn.insertBefore(slot, actionsCtn.firstChild);
+        }
+
+        buttons.forEach((btn) => {
+            if (btn.tagName === 'BUTTON' && btn.getAttribute('type') === 'submit') {
+                btn.setAttribute('form', form.id);
+            }
+            if (btn.parentNode !== slot) {
+                slot.appendChild(btn);
+            }
+        });
+
+        const wrapper = formActions.closest('.fi-grid-col') || formActions;
+        wrapper.style.display = 'none';
+    }
+
+    document.addEventListener('DOMContentLoaded', placeHeaderFormActions);
+    document.addEventListener('livewire:navigated', placeHeaderFormActions);
+    document.addEventListener('livewire:init', () => {
+        if (window.Livewire && typeof window.Livewire.hook === 'function') {
+            window.Livewire.hook('morph.updated', placeHeaderFormActions);
+        }
+    });
+    placeHeaderFormActions();
 })();
 </script>
 HTML),
         );
 
-        // Aplicar columnas guardadas en BD antes del primer render (al montar la tabla)
+        // Aplicar columnas guardadas en BD al montar la tabla (y resincronizar si cambió la configuración global/tenant)
         Livewire::listen('mount', function ($component): void {
             if (! method_exists($component, 'getTableColumnsSessionKey')) {
                 return;
             }
 
             try {
-                if (! session()->has($component->getTableColumnsSessionKey())) {
-                    $tenantId = TableColumnManagerService::resolveCurrentTenantId();
-                    $tableKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
-                    $saved = TableColumnManagerService::getEffectiveConfig($tableKey, $tenantId);
+                $tenantId = TableColumnManagerService::resolveCurrentTenantId();
+                $tableKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
+                $saved = TableColumnManagerService::getEffectiveConfig($tableKey, $tenantId);
 
-                    if ($saved && ! empty($saved->columns_state)) {
+                if ($saved && ! empty($saved->columns_state)) {
+                    $sessionKey = $component->getTableColumnsSessionKey();
+                    $hashKey = $sessionKey . '__saas_hash';
+                    $currentHash = md5(json_encode($saved->columns_state) . '|' . ($saved->was_reordered ? '1' : '0') . '|' . $saved->updated_at);
+
+                    if (! session()->has($sessionKey) || session()->get($hashKey) !== $currentHash) {
                         $merged = TableColumnManagerService::mergeWithDefault(
                             $saved->columns_state,
                             $component->getDefaultTableColumnState()
                         );
                         $component->applyTableColumnManager($merged, (bool) $saved->was_reordered);
+                        session()->put($hashKey, $currentHash);
                     }
                 }
             } catch (\Throwable) {
@@ -998,18 +1156,25 @@ HTML),
                     app()->instance('saas.activeTableComponent', $component);
                 }
 
-                // Cargar columnas guardadas en BD si aún no están en la sesión actual
-                if (method_exists($component, 'getTableColumnsSessionKey') && ! session()->has($component->getTableColumnsSessionKey())) {
+                // Cargar o resincronizar columnas guardadas en BD cuando cambia la configuración canónica (global o tenant)
+                if (method_exists($component, 'getTableColumnsSessionKey')) {
                     $tenantId = TableColumnManagerService::resolveCurrentTenantId();
                     $tableKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
                     $saved = TableColumnManagerService::getEffectiveConfig($tableKey, $tenantId);
 
                     if ($saved && ! empty($saved->columns_state)) {
-                        $merged = TableColumnManagerService::mergeWithDefault(
-                            $saved->columns_state,
-                            $component->getDefaultTableColumnState()
-                        );
-                        $component->applyTableColumnManager($merged, (bool) $saved->was_reordered);
+                        $sessionKey = $component->getTableColumnsSessionKey();
+                        $hashKey = $sessionKey . '__saas_hash';
+                        $currentHash = md5(json_encode($saved->columns_state) . '|' . ($saved->was_reordered ? '1' : '0') . '|' . $saved->updated_at);
+
+                        if (! session()->has($sessionKey) || session()->get($hashKey) !== $currentHash) {
+                            $merged = TableColumnManagerService::mergeWithDefault(
+                                $saved->columns_state,
+                                $component->getDefaultTableColumnState()
+                            );
+                            $component->applyTableColumnManager($merged, (bool) $saved->was_reordered);
+                            session()->put($hashKey, $currentHash);
+                        }
                     }
                 }
 
@@ -1082,16 +1247,20 @@ HTML),
 
                     $uniformCompactStyle = 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap; text-align: center;';
                     $moneyStyle = 'width: 1%; min-width: 118px; padding-left: 14px; padding-right: 14px; white-space: nowrap; text-align: center;';
-                    $moneyColNames = ['price', 'cost', 'unit_price', 'cost_price', 'list_price', 'standard_price', 'total_costo', 'total_venta', 'amount_total', 'amount_untaxed', 'amount_tax'];
+                    $moneyColNames = [
+                        'price', 'cost', 'unit_price', 'cost_price', 'list_price', 'standard_price',
+                        'total_costo', 'total_venta', 'amount_total', 'amount_untaxed', 'amount_tax',
+                        'amount_residual', 'amount_paid', 'amount_return', 'price_total', 'price_subtotal',
+                    ];
 
-                    // Abreviar etiquetas largas globalmente en cualquier tabla del sistema
-                    if ($name === 'images' || $lowerLabel === 'imágenes' || $lowerLabel === 'imagenes') {
+                    // Abreviar y unificar etiquetas globalmente en TODOS los módulos del sistema
+                    if ($name === 'images' || in_array($lowerLabel, ['imágenes', 'imagenes', 'imagen'], true)) {
                         $column
                             ->label('Img')
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Imágenes'])
                             ->extraCellAttributes(['style' => $uniformCompactStyle]);
-                    } elseif ($name === 'on_hand' || $lowerLabel === 'disponible') {
+                    } elseif ($name === 'on_hand' || in_array($lowerLabel, ['disponible', 'cantidad disponible'], true)) {
                         $column
                             ->label('Disp.')
                             ->suffix(null)
@@ -1105,15 +1274,45 @@ HTML),
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Previsto'])
                             ->extraCellAttributes(['style' => $uniformCompactStyle]);
-                    } elseif ($isProductTable && in_array($name, ['price', 'cost'], true)) {
-                        $cleanLabel = trim(str_replace(["({$currencyCode})", "({$currencySymbol})", " {$currencySymbol}"], '', $baseLabel));
+                    } elseif ($name === 'barcode' || in_array($lowerLabel, ['código de barras', 'codigo de barras', 'barcode', 'barras', 'cod. barras'], true)) {
+                        $column
+                            ->label('Cod. Barras')
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Código de barras'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($name === 'combinations' || $lowerLabel === 'valores de variante') {
+                        $column
+                            ->label('Variante')
+                            ->extraHeaderAttributes(['style' => 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap;', 'title' => 'Valores de variante'])
+                            ->extraCellAttributes(['style' => 'width: 1%; padding-left: 6px; padding-right: 6px; white-space: nowrap;']);
+                    } elseif ($name === 'code' || in_array($lowerLabel, ['código', 'codigo'], true) || ($isProductTable && $name === 'reference')) {
+                        $column
+                            ->label('Cod')
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Código'])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($name === 'reference' && ! $isProductTable) {
+                        $refLabel = trim($baseLabel) !== '' ? trim($baseLabel) : 'Referencia';
+                        $column
+                            ->label($refLabel)
+                            ->alignment(Alignment::Center)
+                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => $refLabel])
+                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
+                    } elseif ($name === 'payment_state' || $lowerLabel === 'payment state') {
+                        $column->label('Estado de pago');
+                    } elseif ($name === 'role_badge' || $lowerLabel === 'role badge') {
+                        $column->label('Rol');
+                    } elseif (in_array($name, ['price', 'cost'], true)) {
+                        $cleanLabel = $name === 'cost' ? 'Costo' : 'Precio';
                         $column
                             ->label("{$cleanLabel} {$currencySymbol}")
                             ->suffix(null)
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
-                            ->extraCellAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
-                            ->formatStateUsing(function ($state, $record) use ($name): string {
+                            ->extraCellAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true);
+
+                        if ($isProductTable) {
+                            $column->formatStateUsing(function ($state, $record) use ($name): string {
                                 if ($record && ! $record->parent_id && method_exists($record, 'variants')) {
                                     $variants = $record->relationLoaded('variants') ? $record->variants : $record->variants()->get([$name]);
                                     if ($variants->isNotEmpty()) {
@@ -1134,32 +1333,34 @@ HTML),
 
                                 return ($state === null || $state === '') ? '—' : number_format((float) $state, 2, '.', ',');
                             });
+                        }
                     } elseif (in_array($name, $moneyColNames, true)) {
+                        $updatedLabel = $baseLabel;
+                        if ($currencyCode && str_contains($updatedLabel, "({$currencyCode})")) {
+                            $updatedLabel = str_replace("({$currencyCode})", $currencySymbol, $updatedLabel);
+                        } elseif ($currencySymbol && str_contains($updatedLabel, "({$currencySymbol})")) {
+                            $updatedLabel = str_replace("({$currencySymbol})", $currencySymbol, $updatedLabel);
+                        }
                         $column
+                            ->label($updatedLabel)
                             ->extraHeaderAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true)
                             ->extraCellAttributes(['class' => 'saas-money-col', 'style' => $moneyStyle], merge: true);
-                    } elseif ($isProductTable && $name === 'variants_count') {
+                    } elseif ($name === 'variants_count') {
                         $column
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['style' => $uniformCompactStyle])
                             ->extraCellAttributes(['style' => $uniformCompactStyle]);
-                    } elseif ($isProductTable && $name === 'is_favorite') {
+                    } elseif ($name === 'is_favorite') {
                         $column
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Favorito'])
-                            ->extraCellAttributes(['style' => $uniformCompactStyle]);
-                    } elseif ($isProductTable && $name === 'reference') {
-                        $column
-                            ->label('Cod')
-                            ->alignment(Alignment::Center)
-                            ->extraHeaderAttributes(['style' => $uniformCompactStyle, 'title' => 'Código'])
                             ->extraCellAttributes(['style' => $uniformCompactStyle]);
                     } elseif ($isProductTable && $name === 'name') {
                         $column
                             ->limit(42)
                             ->tooltip(fn ($record): ?string => $record?->name)
                             ->extraCellAttributes(['style' => 'max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;']);
-                    } elseif ($isProductTable && $name === 'category.name') {
+                    } elseif ($name === 'category.name') {
                         $column
                             ->alignment(Alignment::Center)
                             ->extraHeaderAttributes(['style' => $uniformCompactStyle])
@@ -1168,6 +1369,30 @@ HTML),
                         $column->label(str_replace("({$currencyCode})", $currencySymbol, $baseLabel));
                     } elseif ($currencySymbol && str_contains($baseLabel, "({$currencySymbol})")) {
                         $column->label(str_replace("({$currencySymbol})", $currencySymbol, $baseLabel));
+                    }
+                }
+
+                // Sincronizar etiquetas normalizadas dentro del Gestor de Columnas (tableColumns)
+                if (method_exists($component, 'getTableColumnsSessionKey') && isset($component->tableColumns) && is_array($component->tableColumns)) {
+                    $changed = false;
+                    $compKey = TableColumnManagerService::resolveCanonicalTableKey(get_class($component));
+                    foreach ($component->tableColumns as $idx => $colState) {
+                        if (! is_array($colState) || empty($colState['name']) || ! isset($colState['label'])) {
+                            continue;
+                        }
+                        $normalized = TableColumnManagerService::normalizeColumnLabel(
+                            (string) $colState['name'],
+                            (string) $colState['label'],
+                            $currencySymbol,
+                            $compKey
+                        );
+                        if ($normalized !== $colState['label']) {
+                            $component->tableColumns[$idx]['label'] = $normalized;
+                            $changed = true;
+                        }
+                    }
+                    if ($changed) {
+                        session()->put($component->getTableColumnsSessionKey(), $component->tableColumns);
                     }
                 }
             } catch (\Throwable) {

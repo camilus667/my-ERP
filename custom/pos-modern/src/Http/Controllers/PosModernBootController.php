@@ -90,8 +90,49 @@ class PosModernBootController extends Controller
             ->get()
             ->keyBy('id');
 
+        $user = $requestUser = auth()->user();
+        $isAdmin = $user && (
+            ! empty($user->is_default)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Admin', 'admin', 'super_admin', 'Super Admin']))
+        );
+
+        $defaultCustomer = null;
+        if ($settings->default_customer_id && Schema::hasTable('partners_partners')) {
+            $row = DB::table('partners_partners')
+                ->where('id', $settings->default_customer_id)
+                ->first(['id', 'name', 'email', 'phone', 'mobile']);
+            if ($row) {
+                $defaultCustomer = [
+                    'id'     => (int) $row->id,
+                    'name'   => $row->name,
+                    'email'  => $row->email,
+                    'phone'  => $row->phone,
+                    'mobile' => $row->mobile,
+                ];
+            }
+        } elseif (Schema::hasTable('partners_partners')) {
+            $row = DB::table('partners_partners')
+                ->whereRaw('LOWER(name) LIKE ?', ['%cliente sin nombre%'])
+                ->first(['id', 'name', 'email', 'phone', 'mobile']);
+            if ($row) {
+                $defaultCustomer = [
+                    'id'     => (int) $row->id,
+                    'name'   => $row->name,
+                    'email'  => $row->email,
+                    'phone'  => $row->phone,
+                    'mobile' => $row->mobile,
+                ];
+            }
+        }
+
         return response()->json([
-            'config_id' => $config->id,
+            'config_id'                => $config->id,
+            'current_user_id'          => $user?->id,
+            'is_admin'                 => (bool) $isAdmin,
+            'default_customer'         => $defaultCustomer,
+            'user_default_category_id' => $user && Schema::hasColumn('users', 'pos_default_category_id')
+                ? ($user->pos_default_category_id ?: null)
+                : null,
             'settings'  => [
                 'default_document_mode'           => $settings->default_document_mode,
                 'allow_receipt_mode'              => $settings->allow_receipt_mode,
@@ -100,6 +141,15 @@ class PosModernBootController extends Controller
                 'allow_manual_discount'           => $settings->allow_manual_discount,
                 'require_pin_for_manual_discount' => $settings->require_pin_for_manual_discount,
                 'has_supervisor_pin'              => ! empty($settings->supervisor_pin_hash),
+                'receipt_footer_message'          => $settings->receipt_footer_message ?: '¡Gracias por su compra!',
+                'receipt_format'                  => $settings->receipt_format ?: '80mm',
+                'default_customer_id'             => $settings->default_customer_id,
+                'default_payment_method_id'       => $settings->default_payment_method_id,
+                'low_stock_threshold'             => (int) ($settings->low_stock_threshold ?? 5),
+                'ghost_out_of_stock'              => (bool) ($settings->ghost_out_of_stock ?? true),
+                'require_admin_for_refunds'       => (bool) ($settings->require_admin_for_refunds ?? true),
+                'require_opening_cash'            => (bool) ($settings->require_opening_cash ?? true),
+                'require_closing_cash'            => (bool) ($settings->require_closing_cash ?? true),
             ],
             'discounts'            => $discounts,
             'system_categories'    => $systemCategories,
@@ -174,6 +224,15 @@ class PosModernBootController extends Controller
                 'allow_manual_discount'           => $settings->allow_manual_discount,
                 'require_pin_for_manual_discount' => $settings->require_pin_for_manual_discount,
                 'has_supervisor_pin'              => ! empty($settings->supervisor_pin_hash),
+                'receipt_footer_message'          => $settings->receipt_footer_message ?: '¡Gracias por su compra!',
+                'receipt_format'                  => $settings->receipt_format ?: '80mm',
+                'default_customer_id'             => $settings->default_customer_id,
+                'default_payment_method_id'       => $settings->default_payment_method_id,
+                'low_stock_threshold'             => (int) ($settings->low_stock_threshold ?? 5),
+                'ghost_out_of_stock'              => (bool) ($settings->ghost_out_of_stock ?? true),
+                'require_admin_for_refunds'       => (bool) ($settings->require_admin_for_refunds ?? true),
+                'require_opening_cash'            => (bool) ($settings->require_opening_cash ?? true),
+                'require_closing_cash'            => (bool) ($settings->require_closing_cash ?? true),
             ],
         ]);
     }

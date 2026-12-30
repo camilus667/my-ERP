@@ -27,6 +27,9 @@ class PosModernDiscount extends Model
         'is_active',
         'starts_at',
         'ends_at',
+        'schedule_days',
+        'schedule_start_time',
+        'schedule_end_time',
         'description',
         'sort',
     ];
@@ -39,12 +42,15 @@ class PosModernDiscount extends Model
         'is_active'           => 'boolean',
         'starts_at'           => 'datetime',
         'ends_at'             => 'datetime',
+        'schedule_days'       => 'array',
         'sort'                => 'integer',
     ];
 
     public function scopeCurrentlyValid(Builder $query): Builder
     {
         $now = now();
+        $dayIso = (string) $now->dayOfWeekIso; // 1 = Lunes .. 7 = Domingo
+        $timeNow = $now->format('H:i');
 
         return $query
             ->where('is_active', true)
@@ -53,6 +59,17 @@ class PosModernDiscount extends Model
             })
             ->where(function (Builder $q) use ($now): void {
                 $q->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
+            })
+            ->where(function (Builder $q) use ($dayIso): void {
+                $q->whereNull('schedule_days')
+                    ->orWhereJsonLength('schedule_days', 0)
+                    ->orWhereJsonContains('schedule_days', $dayIso);
+            })
+            ->where(function (Builder $q) use ($timeNow): void {
+                $q->whereNull('schedule_start_time')->orWhere('schedule_start_time', '<=', $timeNow);
+            })
+            ->where(function (Builder $q) use ($timeNow): void {
+                $q->whereNull('schedule_end_time')->orWhere('schedule_end_time', '>=', $timeNow);
             });
     }
 

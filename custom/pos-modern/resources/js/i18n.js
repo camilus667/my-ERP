@@ -1,6 +1,6 @@
 const messages = {
     es: {
-        posTitle: 'POS Moderno',
+        posTitle: 'POS',
         quotations: 'Cotizaciones',
         history: 'Historial',
         products: 'Productos',

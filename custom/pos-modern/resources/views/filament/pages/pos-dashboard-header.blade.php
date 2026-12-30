@@ -9,7 +9,7 @@
     </div>
 
     <div class="pos-db-controls">
-        @if (count($sellers) > 0)
+        @if (($isAdmin ?? false) && count($sellers) > 0)
             <select
                 wire:model.live="selectedSeller"
                 class="pos-db-select rounded-lg bg-white text-xs font-medium text-gray-700 shadow-sm ring-1 ring-gray-950/10 dark:bg-gray-900 dark:text-gray-200 dark:ring-white/10"

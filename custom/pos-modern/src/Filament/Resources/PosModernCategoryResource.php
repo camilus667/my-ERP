@@ -53,7 +53,7 @@ class PosModernCategoryResource extends Resource
                     ColorPicker::make('pos_color')
                         ->label('Color representativo (RGB)')
                         ->rgb()
-                        ->helperText('Este color se aplicará al chip de la categoría en el POS Moderno con contraste automático.')
+                        ->helperText('Este color se aplicará al chip de la categoría en el POS con contraste automático.')
                         ->dehydrated(false),
                 ]),
         ]);

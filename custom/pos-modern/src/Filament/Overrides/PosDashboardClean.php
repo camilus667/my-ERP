@@ -5,6 +5,7 @@ namespace Aureus\PosModern\Filament\Overrides;
 use Carbon\Carbon;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema as DbSchema;
 use Webkul\Inventory\Enums\LocationType;
@@ -27,6 +28,20 @@ class PosDashboardClean extends BasePosDashboard
 
     public string $selectedSeller = 'all';
 
+    protected static function isAdminUser(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+        if (! empty($user->is_default)) {
+            return true;
+        }
+
+        return method_exists($user, 'hasAnyRole')
+            && $user->hasAnyRole(['Admin', 'admin', 'super_admin', 'Super Admin']);
+    }
+
     public function getTitle(): string
     {
         return 'Panel de control';
@@ -34,8 +49,9 @@ class PosDashboardClean extends BasePosDashboard
 
     public function getHeader(): ?View
     {
+        $isAdmin = static::isAdminUser();
         $sellers = [];
-        if (DbSchema::hasTable('users')) {
+        if ($isAdmin && DbSchema::hasTable('users')) {
             $sellers = DB::table('users')
                 ->when(DbSchema::hasColumn('users', 'is_active'), fn ($q) => $q->where('is_active', true))
                 ->orderBy('name')
@@ -50,6 +66,7 @@ class PosDashboardClean extends BasePosDashboard
             'customEnd'      => $this->customEnd,
             'selectedSeller' => $this->selectedSeller,
             'sellers'        => $sellers,
+            'isAdmin'        => $isAdmin,
         ]);
     }
 
@@ -135,17 +152,22 @@ class PosDashboardClean extends BasePosDashboard
             }
         }
 
+        $isAdmin = static::isAdminUser();
+        $effectiveSellerId = ! $isAdmin && Auth::id()
+            ? (int) Auth::id()
+            : ($this->selectedSeller !== 'all' && is_numeric($this->selectedSeller) ? (int) $this->selectedSeller : null);
+
         if (DbSchema::hasTable('pos_orders')) {
             $ordersQuery = DB::table('pos_orders')
                 ->whereBetween(DB::raw('COALESCE(ordered_at, created_at)'), [$start, $end])
                 ->whereNotIn('state', ['cancel', 'draft']);
 
-            if ($this->selectedSeller !== 'all' && is_numeric($this->selectedSeller)) {
-                $ordersQuery->where('user_id', (int) $this->selectedSeller);
+            if ($effectiveSellerId !== null) {
+                $ordersQuery->whereRaw('COALESCE(creator_id, user_id) = ?', [$effectiveSellerId]);
             }
 
             $orders = (clone $ordersQuery)
-                ->selectRaw('id, COALESCE(ordered_at, created_at) as dt, amount_total, user_id, name, reference, state')
+                ->selectRaw('id, COALESCE(ordered_at, created_at) as dt, amount_total, COALESCE(creator_id, user_id) as seller_id, name, reference, state')
                 ->get();
 
             $totalOrders = $orders->count();
@@ -156,7 +178,7 @@ class PosDashboardClean extends BasePosDashboard
             $series = $this->buildRevenueSeries($orders, $start, $end);
 
             // Top vendedores (por nombre corto, nunca correo)
-            $extraSellerIds = $orders->pluck('user_id')->filter()->diff(array_keys($usersMap))->unique()->all();
+            $extraSellerIds = $orders->pluck('seller_id')->filter()->diff(array_keys($usersMap))->unique()->all();
             if (! empty($extraSellerIds) && DbSchema::hasTable('users')) {
                 foreach (DB::table('users')->whereIn('id', $extraSellerIds)->pluck('name', 'id') as $uid => $uName) {
                     $usersMap[(int) $uid] = (string) $uName;
@@ -164,7 +186,7 @@ class PosDashboardClean extends BasePosDashboard
             }
 
             foreach ($orders as $o) {
-                $uid = (int) ($o->user_id ?? 0);
+                $uid = (int) ($o->seller_id ?? 0);
                 $sellerName = $usersMap[$uid] ?? 'Sin asignar';
                 if (! isset($sellerAgg[$uid])) {
                     $sellerAgg[$uid] = ['name' => $sellerName, 'orders' => 0, 'total' => 0.0];
@@ -190,7 +212,7 @@ class PosDashboardClean extends BasePosDashboard
                     return [
                         'date'   => $o->dt ? Carbon::parse($o->dt)->format('d/m H:i') : '—',
                         'name'   => $o->reference ?: ($o->name ?: "#{$o->id}"),
-                        'seller' => $usersMap[$o->user_id] ?? '—',
+                        'seller' => $usersMap[(int) ($o->seller_id ?? 0)] ?? '—',
                         'state'  => $stateLabel,
                         'color'  => $stateColor,
                         'total'  => number_format((float) ($o->amount_total ?? 0), 2, '.', ','),
@@ -240,12 +262,11 @@ class PosDashboardClean extends BasePosDashboard
         }
 
         // Ordenar y construir Top vendedores y Ventas por categoría (incluyendo 0 ventas)
-        if ($this->selectedSeller !== 'all' && is_numeric($this->selectedSeller)) {
-            $selId = (int) $this->selectedSeller;
-            $sellerAgg = isset($sellerAgg[$selId]) ? [$selId => $sellerAgg[$selId]] : [];
+        if ($effectiveSellerId !== null) {
+            $sellerAgg = isset($sellerAgg[$effectiveSellerId]) ? [$effectiveSellerId => $sellerAgg[$effectiveSellerId]] : [];
         }
         usort($sellerAgg, fn (array $a, array $b): int => $b['total'] <=> $a['total'] ?: strcmp($a['name'], $b['name']));
-        $topSellers = array_slice($sellerAgg, 0, 10);
+        $topSellers = $isAdmin ? array_slice($sellerAgg, 0, 10) : [];
 
         uksort($catAgg, fn (string $a, string $b): int => $catAgg[$b] <=> $catAgg[$a] ?: strcmp($a, $b));
         $catTotalSum = array_sum($catAgg);
@@ -302,6 +323,7 @@ class PosDashboardClean extends BasePosDashboard
         }
 
         return [
+            'isAdmin'        => $isAdmin,
             'period'         => $this->period,
             'periodLabel'    => $periodLabel,
             'currencySymbol' => $currencySymbol,

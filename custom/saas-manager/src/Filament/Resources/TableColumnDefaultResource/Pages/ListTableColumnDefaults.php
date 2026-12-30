@@ -63,30 +63,10 @@ class ListTableColumnDefaults extends Page
                 ? (! empty($savedCols) ? TableColumnManagerService::mergeWithDefault($savedCols, $extracted) : $extracted)
                 : $savedCols;
 
-            // Garantizar que isHidden siempre exista como booleano y usar los mismos nombres abreviados del ERP
-            $isProductOrVariant = in_array($groupKey, ['inventory:products', 'inventory:variants', 'inventory:quantities'], true);
-            $columns = array_values(array_map(function (array $c) use ($isProductOrVariant): array {
+            // Garantizar que isHidden siempre exista como booleano y usar los mismos nombres abreviados en TODOS los módulos
+            $columns = array_values(array_map(function (array $c) use ($groupKey): array {
                 $name = (string) ($c['name'] ?? '');
-                $label = (string) ($c['label'] ?? $name);
-                $lower = mb_strtolower(trim($label));
-
-                if ($name === 'images' || $lower === 'imágenes' || $lower === 'imagenes') {
-                    $label = 'Img';
-                } elseif ($name === 'on_hand' || $lower === 'disponible') {
-                    $label = 'Disp.';
-                } elseif ($name === 'forecasted' || $lower === 'previsto') {
-                    $label = 'Prev.';
-                } elseif ($isProductOrVariant && $name === 'reference') {
-                    $label = 'Cod';
-                } elseif ($isProductOrVariant && $name === 'cost') {
-                    $label = 'Costo';
-                } elseif ($isProductOrVariant && $name === 'price') {
-                    $label = 'Precio';
-                } elseif ($isProductOrVariant && $name === 'combinations') {
-                    $label = 'Variante';
-                } elseif ($isProductOrVariant && $name === 'barcode') {
-                    $label = 'Barras';
-                }
+                $label = TableColumnManagerService::normalizeColumnLabel($name, (string) ($c['label'] ?? $name), null, $groupKey);
 
                 return [
                     'name'      => $name,

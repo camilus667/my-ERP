@@ -375,25 +375,47 @@
                 </div>
             </a>
 
-            <a href="{{ url('/admin/inventory/reporting/moves') }}" class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-500/40 dark:bg-gray-900 dark:ring-white/10 dark:hover:ring-primary-400/40">
-                <div class="pos-db-kpi-icon is-units">
-                    <x-filament::icon icon="heroicon-o-shopping-bag" class="h-6 w-6" />
-                </div>
-                <div class="min-w-0">
-                    <div class="text-xl font-bold leading-tight tabular-nums text-gray-950 dark:text-white">{{ $unitsSold }}</div>
-                    <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Unidades vendidas</div>
-                </div>
-            </a>
+            @if ($isAdmin ?? false)
+                <a href="{{ url('/admin/inventory/reporting/moves') }}" class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-500/40 dark:bg-gray-900 dark:ring-white/10 dark:hover:ring-primary-400/40">
+                    <div class="pos-db-kpi-icon is-units">
+                        <x-filament::icon icon="heroicon-o-shopping-bag" class="h-6 w-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xl font-bold leading-tight tabular-nums text-gray-950 dark:text-white">{{ $unitsSold }}</div>
+                        <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Unidades vendidas</div>
+                    </div>
+                </a>
 
-            <a href="{{ url('/admin/inventory/reporting/quantities?activeTableView=low_stock') }}" class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-500/40 dark:bg-gray-900 dark:ring-white/10 dark:hover:ring-primary-400/40">
-                <div class="pos-db-kpi-icon {{ $alertCount > 0 ? 'is-alert' : 'is-ok' }}">
-                    <x-filament::icon :icon="$alertCount > 0 ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle'" class="h-6 w-6" />
+                <a href="{{ url('/admin/inventory/reporting/quantities?activeTableView=low_stock') }}" class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-500/40 dark:bg-gray-900 dark:ring-white/10 dark:hover:ring-primary-400/40">
+                    <div class="pos-db-kpi-icon {{ $alertCount > 0 ? 'is-alert' : 'is-ok' }}">
+                        <x-filament::icon :icon="$alertCount > 0 ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle'" class="h-6 w-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xl font-bold leading-tight tabular-nums {{ $alertCount > 0 ? 'text-warning-600 dark:text-warning-400' : 'text-success-600 dark:text-success-400' }}">{{ $alertCount }}</div>
+                        <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Stock en alerta</div>
+                    </div>
+                </a>
+            @else
+                <div class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="pos-db-kpi-icon is-units">
+                        <x-filament::icon icon="heroicon-o-shopping-bag" class="h-6 w-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xl font-bold leading-tight tabular-nums text-gray-950 dark:text-white">{{ $unitsSold }}</div>
+                        <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Unidades vendidas</div>
+                    </div>
                 </div>
-                <div class="min-w-0">
-                    <div class="text-xl font-bold leading-tight tabular-nums {{ $alertCount > 0 ? 'text-warning-600 dark:text-warning-400' : 'text-success-600 dark:text-success-400' }}">{{ $alertCount }}</div>
-                    <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Stock en alerta</div>
+
+                <div class="fi-section pos-db-kpi-card rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="pos-db-kpi-icon {{ $alertCount > 0 ? 'is-alert' : 'is-ok' }}">
+                        <x-filament::icon :icon="$alertCount > 0 ? 'heroicon-o-exclamation-triangle' : 'heroicon-o-check-circle'" class="h-6 w-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xl font-bold leading-tight tabular-nums {{ $alertCount > 0 ? 'text-warning-600 dark:text-warning-400' : 'text-success-600 dark:text-success-400' }}">{{ $alertCount }}</div>
+                        <div class="mt-0.5 text-xs font-medium text-gray-500 dark:text-gray-400">Stock en alerta</div>
+                    </div>
                 </div>
-            </a>
+            @endif
         </div>
 
         {{-- Fila 1: Ingresos en el tiempo + Ventas por categoría --}}
@@ -438,7 +460,9 @@
             <div class="fi-ta-ctn pos-db-panel overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <div class="pos-db-panel-head">
                     <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Ventas por categoría</h3>
-                    <a href="{{ url('/admin/inventory/configurations/product-categories') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Categorías</a>
+                    @if ($isAdmin ?? false)
+                        <a href="{{ url('/admin/inventory/configurations/product-categories') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Categorías</a>
+                    @endif
                 </div>
                 @if (empty($categorySales))
                     <div class="flex flex-1 items-center justify-center px-5 py-12 text-xs text-gray-500 dark:text-gray-400">
@@ -467,12 +491,14 @@
             </div>
         </div>
 
-        {{-- Fila 2: Productos más vendidos + Top vendedores --}}
-        <div class="pos-db-grid-2 pos-db-row-2">
+        {{-- Fila 2: Productos más vendidos + Top vendedores (solo admin) --}}
+        <div class="{{ ($isAdmin ?? false) ? 'pos-db-grid-2' : '' }} pos-db-row-2">
             <div class="fi-ta-ctn pos-db-panel overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <div class="pos-db-panel-head">
                     <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Productos más vendidos</h3>
-                    <a href="{{ url('/admin/inventory/products/products') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Ver productos</a>
+                    @if ($isAdmin ?? false)
+                        <a href="{{ url('/admin/inventory/products/products') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Ver productos</a>
+                    @endif
                 </div>
                 @if (empty($topProducts))
                     <div class="px-5 py-8 text-center text-xs text-gray-500 dark:text-gray-400">
@@ -502,38 +528,40 @@
                 @endif
             </div>
 
-            <div class="fi-ta-ctn pos-db-panel overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-                <div class="pos-db-panel-head">
-                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Top vendedores</h3>
-                    <a href="{{ url('/admin/point-of-sale/orders/orders') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Ver pedidos</a>
-                </div>
-                @if (empty($topSellers))
-                    <div class="px-5 py-8 text-center text-xs text-gray-500 dark:text-gray-400">
-                        Sin ventas en este periodo.
+            @if ($isAdmin ?? false)
+                <div class="fi-ta-ctn pos-db-panel overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="pos-db-panel-head">
+                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Top vendedores</h3>
+                        <a href="{{ url('/admin/point-of-sale/orders/orders') }}" class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400">Ver pedidos</a>
                     </div>
-                @else
-                    <div class="pos-db-table-wrap pos-db-scroll">
-                        <table class="fi-ta-table pos-db-table w-full table-auto divide-y divide-gray-200 text-start dark:divide-white/5">
-                            <thead class="bg-gray-50 dark:bg-white/5">
-                                <tr>
-                                    <th class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Vendedor</th>
-                                    <th class="is-center text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pedidos</th>
-                                    <th class="is-center text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Total {{ $currencySymbol }}</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-200 whitespace-nowrap dark:divide-white/5">
-                                @foreach ($topSellers as $seller)
-                                    <tr class="fi-ta-row hover:bg-gray-50 dark:hover:bg-white/5">
-                                        <td class="fi-ta-cell font-medium text-gray-950 dark:text-white">{{ $seller['name'] }}</td>
-                                        <td class="fi-ta-cell is-center text-gray-600 dark:text-gray-300">{{ $seller['orders'] }}</td>
-                                        <td class="fi-ta-cell is-center font-semibold text-gray-950 dark:text-white">{{ number_format($seller['total'], 2, '.', ',') }}</td>
+                    @if (empty($topSellers))
+                        <div class="px-5 py-8 text-center text-xs text-gray-500 dark:text-gray-400">
+                            Sin ventas en este periodo.
+                        </div>
+                    @else
+                        <div class="pos-db-table-wrap pos-db-scroll">
+                            <table class="fi-ta-table pos-db-table w-full table-auto divide-y divide-gray-200 text-start dark:divide-white/5">
+                                <thead class="bg-gray-50 dark:bg-white/5">
+                                    <tr>
+                                        <th class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Vendedor</th>
+                                        <th class="is-center text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Pedidos</th>
+                                        <th class="is-center text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Total {{ $currencySymbol }}</th>
                                     </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </div>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 whitespace-nowrap dark:divide-white/5">
+                                    @foreach ($topSellers as $seller)
+                                        <tr class="fi-ta-row hover:bg-gray-50 dark:hover:bg-white/5">
+                                            <td class="fi-ta-cell font-medium text-gray-950 dark:text-white">{{ $seller['name'] }}</td>
+                                            <td class="fi-ta-cell is-center text-gray-600 dark:text-gray-300">{{ $seller['orders'] }}</td>
+                                            <td class="fi-ta-cell is-center font-semibold text-gray-950 dark:text-white">{{ number_format($seller['total'], 2, '.', ',') }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
 
         {{-- Fila 3: Últimas ventas --}}

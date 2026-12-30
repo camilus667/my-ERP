@@ -79,6 +79,13 @@
             color: #d1d5db;
             margin-bottom: 1.25rem;
             cursor: pointer;
+            user-select: none;
+        }
+        .remember input[type="checkbox"] {
+            width: 1rem;
+            height: 1rem;
+            accent-color: #2563eb;
+            cursor: pointer;
         }
         .btn {
             width: 100%;
@@ -137,7 +144,7 @@
             </div>
 
             <label class="remember">
-                <input type="checkbox" name="remember" value="1" {{ old('remember') ? 'checked' : '' }}>
+                <input id="remember" type="checkbox" name="remember" value="1" {{ old('remember') ? 'checked' : '' }}>
                 Recordarme
             </label>
 
@@ -150,6 +157,37 @@
             const input = document.getElementById('password');
             input.type = input.type === 'password' ? 'text' : 'password';
         }
+
+        (function () {
+            const emailInput = document.getElementById('email');
+            const rememberBox = document.getElementById('remember');
+            const form = document.querySelector('form');
+            const KEY_EMAIL = 'aureus_remember_email';
+
+            try {
+                const savedEmail = localStorage.getItem(KEY_EMAIL);
+                if (savedEmail) {
+                    if (emailInput && !emailInput.value) {
+                        emailInput.value = savedEmail;
+                    }
+                    if (rememberBox) {
+                        rememberBox.checked = true;
+                    }
+                }
+            } catch (e) {}
+
+            if (form) {
+                form.addEventListener('submit', function () {
+                    try {
+                        if (rememberBox && rememberBox.checked && emailInput && emailInput.value.trim()) {
+                            localStorage.setItem(KEY_EMAIL, emailInput.value.trim());
+                        } else {
+                            localStorage.removeItem(KEY_EMAIL);
+                        }
+                    } catch (e) {}
+                });
+            }
+        })();
     </script>
 </body>
 </html>

@@ -423,6 +423,47 @@
         }
     @endif
 
+    /* Ocultar módulos Facturas y Ayuda del menú principal y selector de apps (sin desinstalar tablas base) */
+    .fi-app-menu-grid > a.fi-app-menu-item[href*="/admin/invoices"],
+    .fi-app-menu-grid > a.fi-app-menu-item[href*="/admin/help"],
+    a.fi-app-menu-item[href*="/admin/invoices"],
+    a.fi-app-menu-item[href*="/admin/help"],
+    .fi-sidebar-item:has(a[href*="/admin/invoices"]),
+    .fi-sidebar-group:has(a[href*="/admin/invoices"]),
+    .fi-sidebar-item:has(a[href*="/admin/help"]),
+    .fi-sidebar-group:has(a[href*="/admin/help"]),
+    .fi-topbar-item:has(a[href*="/admin/invoices"]),
+    .fi-topbar-item:has(a[href*="/admin/help"]),
+    .fi-dropdown-list-item:has(a[href*="/admin/invoices"]),
+    .fi-dropdown-list-item:has(a[href*="/admin/help"]),
+    a[href$="/admin/invoices"],
+    a[href$="/admin/invoices/customers/invoices"],
+    a[href$="/admin/help"] {
+        display: none !important;
+    }
+
+    /* Simplificar menú de Punto de venta: mantener Panel, Cajas, Pedidos, Sesiones, Pagos, Clientes, Productos, Puntos de venta y Métodos de pago */
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/floors"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/notes"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/bills"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/categories"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/attributes"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/configurations/taxes"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/orders/printers"]),
+    .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href*="/point-of-sale/products/price-lists"]),
+    .fi-topbar-item:has(a[href*="/point-of-sale/settings"]),
+    .fi-dropdown-list-item:has(a[href*="/point-of-sale/settings"]),
+    li:has(> a[href*="/point-of-sale/configurations/floors"]),
+    li:has(> a[href*="/point-of-sale/configurations/notes"]),
+    li:has(> a[href*="/point-of-sale/configurations/bills"]),
+    li:has(> a[href*="/point-of-sale/configurations/categories"]),
+    li:has(> a[href*="/point-of-sale/configurations/attributes"]),
+    li:has(> a[href*="/point-of-sale/configurations/taxes"]),
+    li:has(> a[href*="/point-of-sale/orders/printers"]),
+    li:has(> a[href*="/point-of-sale/products/price-lists"]) {
+        display: none !important;
+    }
+
     @if (\Aureus\SaasManager\Services\SettingsVisibilityService::isRetailEnabled('retail:inventory:configs'))
         .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href$="/admin/inventory/configurations/locations"]),
         .fi-page-sub-navigation-sidebar .fi-sidebar-item:has(a[href$="/admin/inventory/configurations/warehouses"]),

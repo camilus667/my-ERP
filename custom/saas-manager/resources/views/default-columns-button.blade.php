@@ -102,6 +102,12 @@
 
             function mountSaasDefaultBtn() {
                 applyAdaptiveColGrid();
+                document.querySelectorAll('.fi-ta-col-manager-header button, .fi-ta-col-manager-header a').forEach((btn) => {
+                    const label = btn.querySelector('.fi-btn-label, .fi-link-label') || btn;
+                    if (label && label.textContent && label.textContent.trim().toLowerCase() === 'resetear las columnas') {
+                        label.textContent = 'Resetear';
+                    }
+                });
                 const tpl = document.getElementById('saas-default-col-tpl');
                 const actionsCtn = document.querySelector('.fi-ta-col-manager-actions-ctn');
                 if (actionsCtn) {

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ $csrfToken }}">
-    <title>POS Moderno — {{ config('app.name', 'Aureus ERP') }}</title>
+    <title>POS — {{ config('app.name', 'Aureus ERP') }}</title>
     @if(!empty($favicon))
     <link rel="icon" href="{{ $favicon }}">
     @endif
@@ -34,8 +34,8 @@
         data-brand-logo="{{ $brandLogo }}"
         data-dark-brand-logo="{{ $darkBrandLogo }}"
         data-back-office="{{ $backOffice }}"
-        data-classic-pos="{{ $classicPos }}"
         data-logout-url="{{ $logoutUrl }}"
+        data-default-config-id="{{ $defaultConfigId ?? '' }}"
     ></div>
     <script type="module" src="/pos-modern/assets/app.js?v={{ $assetVersion }}"></script>
 </body>

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\SetLocale;
+use Aureus\PosModern\Http\Controllers\PosModernApprovalController;
 use Aureus\PosModern\Http\Controllers\PosModernBootController;
+use Aureus\PosModern\Http\Controllers\PosModernOrderDetailController;
 use Aureus\PosModern\Http\Controllers\PosModernQuotationController;
 use Aureus\PosModern\Http\Controllers\PosModernTerminalController;
 use Filament\Http\Middleware\Authenticate;
@@ -17,7 +19,12 @@ $posModernMiddleware = array_values(array_filter([
 
 Route::middleware($posModernMiddleware)
     ->group(function (): void {
-        Route::get('pos-modern', [PosModernTerminalController::class, 'index'])->name('pos-modern.terminal');
+        Route::get('pos', [PosModernTerminalController::class, 'index'])->name('pos.terminal');
+        Route::get('pos-modern', function (\Illuminate\Http\Request $request) {
+            $qs = $request->getQueryString();
+
+            return redirect('/pos' . ($qs ? '?' . $qs : ''), 301);
+        })->name('pos-modern.terminal');
         Route::get('pos-modern/assets/{file}', [PosModernTerminalController::class, 'asset'])->name('pos-modern.asset');
         Route::get('pos-modern/media/{path}', [PosModernTerminalController::class, 'media'])
             ->where('path', '.*')
@@ -36,8 +43,15 @@ Route::name('pos-modern.api.')
 
         Route::get('partners', [PosModernTerminalController::class, 'partners'])->name('partners.index');
         Route::post('partners', [PosModernTerminalController::class, 'storePartner'])->name('partners.store');
+        Route::post('profile/avatar', [PosModernTerminalController::class, 'updateAvatar'])->name('profile.avatar');
 
         Route::get('quotations', [PosModernQuotationController::class, 'index'])->name('quotations.index');
         Route::get('quotations/{order}', [PosModernQuotationController::class, 'show'])->name('quotations.show');
         Route::post('quotations', [PosModernQuotationController::class, 'store'])->name('quotations.store');
+
+        Route::get('approvals', [PosModernApprovalController::class, 'index'])->name('approvals.index');
+        Route::post('approvals', [PosModernApprovalController::class, 'store'])->name('approvals.store');
+
+        Route::get('sessions/{sessionId}/orders', [PosModernOrderDetailController::class, 'sessionOrders'])->name('sessions.orders');
+        Route::get('orders/{orderId}', [PosModernOrderDetailController::class, 'show'])->name('orders.show');
     });

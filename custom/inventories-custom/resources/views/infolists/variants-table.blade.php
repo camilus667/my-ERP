@@ -189,7 +189,7 @@
                 <tr>
                     <th>Variante</th>
                     <th class="is-center" title="Código">Cod</th>
-                    <th class="is-center" title="Código de barras">Barras</th>
+                    <th class="is-center" title="Código de barras">Cod. Barras</th>
                     <th class="is-center">{{ $symbol ? "Costo {$symbol}" : 'Costo' }}</th>
                     <th class="is-center">{{ $symbol ? "Precio {$symbol}" : 'Precio' }}</th>
                     <th class="is-center" title="Disponible">Disp.</th>

@@ -10,17 +10,52 @@ import ReceiptModal from './components/ReceiptModal.vue';
 import VariantModal from './components/VariantModal.vue';
 import SessionHistoryModal from './components/SessionHistoryModal.vue';
 import CashClosingModal from './components/CashClosingModal.vue';
+import OrderDetailModal from './components/OrderDetailModal.vue';
 
 const rootEl = document.getElementById('pos-modern-app');
 const meta = {
     locale: rootEl?.dataset.locale || 'es',
     userName: rootEl?.dataset.userName || 'Cajero',
+    userEmail: rootEl?.dataset.userEmail || '',
+    userAvatar: rootEl?.dataset.userAvatar || '',
     brandLogo: rootEl?.dataset.brandLogo || '',
     darkBrandLogo: rootEl?.dataset.darkBrandLogo || '',
     backOffice: rootEl?.dataset.backOffice || '/admin',
-    classicPos: rootEl?.dataset.classicPos || '/pos',
-    logoutUrl: rootEl?.dataset.logoutUrl || '/pos/sign-out',
+    logoutUrl: rootEl?.dataset.logoutUrl || '/saas/logout',
+    defaultConfigId: Number(rootEl?.dataset.defaultConfigId || 0) || null,
 };
+const userAvatar = ref(meta.userAvatar);
+const avatarInput = ref(null);
+const uploadingAvatar = ref(false);
+
+function triggerAvatarPicker() {
+    avatarInput.value?.click();
+}
+
+async function onAvatarSelected(e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    uploadingAvatar.value = true;
+    try {
+        const res = await api.uploadAvatar(file);
+        if (res?.avatar_url) {
+            userAvatar.value = `${res.avatar_url}?t=${Date.now()}`;
+            notify('Foto de perfil actualizada');
+        }
+    } catch (err) {
+        notify(err.message || 'No se pudo actualizar la foto');
+    } finally {
+        uploadingAvatar.value = false;
+        if (e.target) e.target.value = '';
+    }
+}
+const userInitials = computed(() => {
+    const parts = String(meta.userName || 'U').trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return (parts[0] || 'U').slice(0, 2).toUpperCase();
+});
 const t = createTranslator(meta.locale);
 
 const loading = ref(true);
@@ -59,6 +94,7 @@ const showCustomer = ref(false);
 const showReceipt = ref(false);
 const showHistory = ref(false);
 const showCashClosing = ref(false);
+const detailOrderId = ref(null);
 const receiptResult = ref(null);
 const submitting = ref(false);
 
@@ -130,13 +166,34 @@ function contrastTextFor(color) {
     return yiq >= 150 ? '#0f172a' : '#ffffff';
 }
 
-function categoryChipStyle(cat) {
+function categoryChipStyle(cat, isActive) {
     if (!cat?.color) return {};
-    const textColor = contrastTextFor(cat.color);
+    const rgb = parseRgb(cat.color);
+    if (!rgb) return {};
+    const [r, g, b] = rgb;
+    if (isActive) {
+        return {
+            background: `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.95), rgba(${r}, ${g}, ${b}, 0.78))`,
+            borderColor: `rgba(${r}, ${g}, ${b}, 0.9)`,
+            color: contrastTextFor(cat.color) || '#ffffff',
+            boxShadow: `0 4px 14px -3px rgba(${r}, ${g}, ${b}, 0.55)`,
+        };
+    }
+    return {
+        backgroundColor: `rgba(${r}, ${g}, ${b}, 0.10)`,
+        borderColor: `rgba(${r}, ${g}, ${b}, 0.28)`,
+    };
+}
+
+function categoryDotStyle(cat, isActive) {
+    if (!cat?.color) return {};
+    if (isActive) {
+        const textColor = contrastTextFor(cat.color);
+        return { backgroundColor: textColor || '#ffffff', opacity: '0.9' };
+    }
     return {
         backgroundColor: cat.color,
-        borderColor: cat.color,
-        ...(textColor ? { color: textColor } : {}),
+        boxShadow: `0 0 0 2px ${cat.color}26`,
     };
 }
 
@@ -199,10 +256,64 @@ function productPrice(product) {
     return priceForProductId(product.id);
 }
 
+function productPriceRange(product) {
+    const entry = variantsByProduct.value.get(product.id);
+    if (!entry?.variants?.length) return null;
+    const prices = entry.variants
+        .map((v) => priceForProductId(v.id))
+        .filter((n) => Number.isFinite(n));
+    if (!prices.length) return null;
+    return { min: Math.min(...prices), max: Math.max(...prices) };
+}
+
+function isProductPriceRange(product) {
+    const range = productPriceRange(product);
+    return Boolean(range && Math.abs(range.min - range.max) > 0.0001);
+}
+
+function formatProductPrice(product) {
+    const range = productPriceRange(product);
+    if (!range) {
+        return formatMoney(productPrice(product));
+    }
+    if (Math.abs(range.min - range.max) > 0.0001) {
+        const minStr = formatMoney(range.min);
+        const maxNum = Math.abs(Number(range.max || 0)).toFixed(currency.value.precision);
+        return `${minStr} – ${maxNum}`;
+    }
+    return formatMoney(range.min);
+}
+
 function productStock(product) {
     const stockMap = boot.value?.stock;
-    if (!stockMap || stockMap[product.id] === undefined) return null;
+    if (!stockMap) return null;
+    const entry = variantsByProduct.value.get(product.id);
+    if (entry?.variants?.length) {
+        let hasAny = false;
+        let total = 0;
+        for (const v of entry.variants) {
+            if (stockMap[v.id] !== undefined && stockMap[v.id] !== null) {
+                total += Number(stockMap[v.id]);
+                hasAny = true;
+            }
+        }
+        return hasAny ? total : (stockMap[product.id] !== undefined ? Number(stockMap[product.id]) : null);
+    }
+    if (stockMap[product.id] === undefined) return null;
     return Number(stockMap[product.id]);
+}
+
+const lowStockThreshold = computed(() => Number(modern.value.settings?.low_stock_threshold ?? 5));
+const ghostOutOfStock = computed(() => Boolean(modern.value.settings?.ghost_out_of_stock ?? true));
+
+function isOutOfStock(product) {
+    const stock = productStock(product);
+    return stock !== null && stock <= 0;
+}
+
+function isLowStock(product) {
+    const stock = productStock(product);
+    return stock !== null && stock > 0 && stock <= lowStockThreshold.value;
 }
 
 function hasVariants(product) {
@@ -284,6 +395,9 @@ function clearCart() {
     manualDiscountPct.value = 0;
     note.value = '';
     refundedOrderId.value = null;
+    if (modern.value?.default_customer) {
+        selectedCustomer.value = modern.value.default_customer;
+    }
 }
 
 const cartCount = computed(() =>
@@ -297,13 +411,42 @@ const grossSubtotal = computed(() =>
     }, 0)
 );
 
+const rawSubtotal = computed(() =>
+    cart.value.reduce((sum, l) => sum + Number(l.qty) * Number(l.price_unit), 0)
+);
+
+const lineDiscountAmount = computed(() =>
+    Math.max(0, rawSubtotal.value - grossSubtotal.value)
+);
+
+const totalDiscountAmount = computed(() =>
+    cartDiscountAmount.value + lineDiscountAmount.value
+);
+
+const hasAnyDiscount = computed(() =>
+    Boolean(selectedDiscount.value || manualDiscountPct.value > 0 || lineDiscountAmount.value > 0.001)
+);
+
 const cartDiscountAmount = computed(() => {
     const base = grossSubtotal.value;
     if (base <= 0) return 0;
     if (selectedDiscount.value) {
         const d = selectedDiscount.value;
         if (base < Number(d.min_amount || 0)) return 0;
-        let amt = d.type === 'fixed' ? Number(d.value) : base * (Number(d.value) / 100);
+        let amt = 0;
+        if (d.scope === 'line') {
+            for (const line of cart.value) {
+                const lineQty = Math.abs(Number(line.qty || 0));
+                const lineNet = Number(line.qty) * Number(line.price_unit) * (1 - Number(line.discount || 0) / 100);
+                if (lineNet <= 0) continue;
+                const lineDisc = d.type === 'fixed'
+                    ? Math.min(Number(d.value) * lineQty, lineNet)
+                    : lineNet * (Number(d.value) / 100);
+                amt += lineDisc;
+            }
+        } else {
+            amt = d.type === 'fixed' ? Number(d.value) : base * (Number(d.value) / 100);
+        }
         if (d.max_discount_amount && Number(d.max_discount_amount) > 0) {
             amt = Math.min(amt, Number(d.max_discount_amount));
         }
@@ -385,6 +528,17 @@ async function init() {
         const regRes = await api.getRegisters();
         registers.value = regRes.data || [];
         await offlineStore.setCache('registers', registers.value);
+
+        const params = new URLSearchParams(window.location.search);
+        const requestedConfigId = Number(params.get('config') || 0) || meta.defaultConfigId || 0;
+        if (requestedConfigId) {
+            const match = registers.value.find((r) => Number(r.id) === requestedConfigId);
+            if (match) {
+                await selectRegister(match);
+                return;
+            }
+        }
+
         if (regRes.own_session_id) {
             await enterSession(regRes.own_session_id);
         }
@@ -417,6 +571,16 @@ async function selectRegister(reg) {
     loading.value = true;
     errorMsg.value = '';
     try {
+        if (reg.live_session?.id) {
+            if (reg.live_session.state === 'opening_control') {
+                pendingOpeningSession.value = reg.live_session;
+                openingCash.value = String(reg.live_session.cash_balance_start ?? 0);
+                loading.value = false;
+                return;
+            }
+            await enterSession(reg.live_session.id, reg.id);
+            return;
+        }
         const res = await api.openSession(reg.id);
         const session = res.data;
         if (session.state === 'opening_control') {
@@ -425,7 +589,7 @@ async function selectRegister(reg) {
             loading.value = false;
             return;
         }
-        await enterSession(session.id);
+        await enterSession(session.id, reg.id);
     } catch (e) {
         errorMsg.value = e.message;
     } finally {
@@ -446,24 +610,69 @@ async function confirmOpeningControl() {
     }
 }
 
-async function enterSession(sessionId) {
-    try {
-        const bootRes = await api.bootSession(sessionId);
-        boot.value = bootRes.data;
-        const modRes = await api.bootModern(boot.value.config.id);
-        modern.value = modRes;
-        await offlineStore.setCache('last_session_id', sessionId);
-        await offlineStore.setCache(`boot_${sessionId}`, boot.value);
-        await offlineStore.setCache(`modern_${boot.value.config.id}`, modRes);
-    } catch (e) {
-        const cachedBoot = await offlineStore.getCache(`boot_${sessionId}`).catch(() => null);
-        if (!cachedBoot) throw e;
-        boot.value = cachedBoot;
-        modern.value = (await offlineStore.getCache(`modern_${cachedBoot.config.id}`).catch(() => null)) || { settings: {}, discounts: [] };
-        notify('Cargado desde caché offline');
-    }
+function applySessionDefaults() {
     const defMode = modern.value.settings?.default_document_mode || 'receipt';
     documentMode.value = defMode;
+
+    if (modern.value.user_default_category_id && !selectedCategoryId.value) {
+        selectedCategoryId.value = Number(modern.value.user_default_category_id);
+    }
+
+    if (!selectedCustomer.value) {
+        if (modern.value.default_customer) {
+            selectedCustomer.value = modern.value.default_customer;
+        } else {
+            const partners = boot.value?.partners || [];
+            const defCustomerId = modern.value.settings?.default_customer_id;
+            const preferred = defCustomerId
+                ? partners.find((p) => Number(p.id) === Number(defCustomerId))
+                : partners.find((p) => (p.name || '').toLowerCase().includes('cliente sin nombre'));
+            if (preferred) {
+                selectedCustomer.value = preferred;
+            }
+        }
+    }
+}
+
+async function enterSession(sessionId, knownConfigId = null) {
+    // 1. Instant stale-while-revalidate from IndexedDB (0 ms perceived load)
+    const cachedBoot = await offlineStore.getCache(`boot_${sessionId}`).catch(() => null);
+    const cacheConfigId = knownConfigId || cachedBoot?.config?.id;
+    const cachedModern = cacheConfigId
+        ? await offlineStore.getCache(`modern_${cacheConfigId}`).catch(() => null)
+        : null;
+
+    if (cachedBoot) {
+        boot.value = cachedBoot;
+        modern.value = cachedModern || { settings: {}, discounts: [] };
+        applySessionDefaults();
+        loading.value = false;
+    }
+
+    // 2. Fetch fresh data in parallel (no sequential waterfall)
+    try {
+        if (cacheConfigId) {
+            const [bootRes, modRes] = await Promise.all([
+                api.bootSession(sessionId),
+                api.bootModern(cacheConfigId),
+            ]);
+            boot.value = bootRes.data;
+            modern.value = modRes;
+        } else {
+            const bootRes = await api.bootSession(sessionId);
+            boot.value = bootRes.data;
+            modern.value = await api.bootModern(boot.value.config.id);
+        }
+        lastStockRefreshAt = Date.now();
+        offlineStore.setCache('last_session_id', sessionId).catch(() => {});
+        offlineStore.setCache(`boot_${sessionId}`, boot.value).catch(() => {});
+        offlineStore.setCache(`modern_${boot.value.config.id}`, modern.value).catch(() => {});
+        applySessionDefaults();
+    } catch (e) {
+        if (!cachedBoot) throw e;
+        notify('Cargado desde caché offline');
+    }
+
     syncPendingQueue();
 }
 
@@ -486,6 +695,33 @@ async function submitPin() {
     }
 }
 
+function formatDiscountValue(d) {
+    if (!d) return '';
+    const raw = Number(d.value || 0);
+    const valStr = d.type === 'fixed'
+        ? formatMoney(raw)
+        : `${Number(raw.toFixed(2))}%`;
+    const scopeStr = d.scope === 'line' ? 'c/u' : 'Total';
+    return `${valStr} · ${scopeStr}`;
+}
+
+function clearActiveDiscount() {
+    selectedDiscount.value = null;
+    manualDiscountPct.value = 0;
+    for (const l of cart.value) {
+        l.discount = 0;
+    }
+}
+
+function lineProductImage(line) {
+    const prod = productsById.value.get(line.product_id);
+    return prod?.image || null;
+}
+
+function removeCartLine(line) {
+    cart.value = cart.value.filter((l) => l.uuid !== line.uuid);
+}
+
 function applyPresetDiscount(discount) {
     if (selectedDiscount.value?.id === discount.id) {
         selectedDiscount.value = null;
@@ -493,6 +729,9 @@ function applyPresetDiscount(discount) {
     }
     requestPinIfNeeded(discount.requires_pin, () => {
         manualDiscountPct.value = 0;
+        for (const l of cart.value) {
+            l.discount = 0;
+        }
         selectedDiscount.value = discount;
         notify(`Descuento aplicado: ${discount.name}`);
     });
@@ -615,6 +854,7 @@ async function confirmSalePayment(paymentLines) {
         };
         showReceipt.value = true;
         clearCart();
+        refreshLiveCatalogAndStock(true);
     } catch (e) {
         // Queue in IndexedDB if offline / network error
         if (isOffline.value || e instanceof TypeError || e.message?.includes('Failed to fetch')) {
@@ -698,14 +938,18 @@ function loadRefundIntoCart(pendingRefund) {
 
 let stockRefreshInFlight = false;
 let stockPollTimer = null;
+let lastStockRefreshAt = 0;
 
-async function refreshLiveCatalogAndStock() {
+async function refreshLiveCatalogAndStock(force = false) {
     const sessionId = boot.value?.session?.id;
     const configId = boot.value?.config?.id;
     if (!sessionId || !configId || isOffline.value || !navigator.onLine || stockRefreshInFlight) {
         return;
     }
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+    }
+    if (!force && Date.now() - lastStockRefreshAt < 15000) {
         return;
     }
     stockRefreshInFlight = true;
@@ -714,6 +958,7 @@ async function refreshLiveCatalogAndStock() {
             api.bootSession(sessionId),
             api.bootModern(configId),
         ]);
+        lastStockRefreshAt = Date.now();
         if (bootRes?.data) {
             boot.value = bootRes.data;
             offlineStore.setCache(`boot_${sessionId}`, boot.value).catch(() => {});
@@ -738,7 +983,7 @@ function onVisibilityChange() {
 function onOnline() {
     isOffline.value = false;
     syncPendingQueue();
-    refreshLiveCatalogAndStock();
+    refreshLiveCatalogAndStock(true);
 }
 function onOffline() {
     isOffline.value = true;
@@ -747,24 +992,37 @@ function onOffline() {
 function onKeyDown(e) {
     if (e.key !== 'Escape' && e.code !== 'Escape') return;
     if (pinModal.value.open) {
+        e.preventDefault();
         pinModal.value.open = false;
+    } else if (detailOrderId.value) {
+        e.preventDefault();
+        detailOrderId.value = null;
     } else if (variantModalProduct.value) {
+        e.preventDefault();
         variantModalProduct.value = null;
     } else if (showPayment.value) {
+        e.preventDefault();
         showPayment.value = false;
     } else if (showQuotations.value) {
+        e.preventDefault();
         showQuotations.value = false;
     } else if (showHistory.value) {
+        e.preventDefault();
         showHistory.value = false;
     } else if (showCashClosing.value) {
+        e.preventDefault();
         showCashClosing.value = false;
     } else if (showCustomer.value) {
+        e.preventDefault();
         showCustomer.value = false;
     } else if (showReceipt.value) {
+        e.preventDefault();
         showReceipt.value = false;
     } else if (pendingOpeningSession.value) {
+        e.preventDefault();
         pendingOpeningSession.value = null;
     } else if (menuOpen.value) {
+        e.preventDefault();
         menuOpen.value = false;
     }
 }
@@ -775,7 +1033,7 @@ onMounted(() => {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('focus', refreshLiveCatalogAndStock);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    stockPollTimer = setInterval(refreshLiveCatalogAndStock, 8000);
+    stockPollTimer = setInterval(refreshLiveCatalogAndStock, 45000);
     init();
 });
 
@@ -833,7 +1091,7 @@ onBeforeUnmount(() => {
                     v-if="boot"
                     type="button"
                     @click="showQuotations = true"
-                    class="flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    class="flex h-9 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:hover:border-slate-500"
                 >
                     {{ t('quotations') }}
                 </button>
@@ -842,49 +1100,153 @@ onBeforeUnmount(() => {
                     v-if="boot"
                     type="button"
                     @click="showHistory = true"
-                    class="hidden sm:flex h-9 items-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    class="hidden sm:flex h-9 items-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:hover:border-slate-500"
                 >
                     {{ t('history') }}
-                </button>
-
-                <button
-                    type="button"
-                    @click="toggleTheme"
-                    class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
-                    title="Cambiar tema"
-                >
-                    {{ darkMode ? '☀️' : '🌙' }}
                 </button>
 
                 <div class="relative">
                     <button
                         type="button"
                         @click="menuOpen = !menuOpen"
-                        class="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+                        :title="meta.userName"
+                        aria-label="Menú de usuario"
+                        class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-slate-300 bg-slate-900 text-xs font-extrabold tracking-wide text-white transition-colors hover:border-slate-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-400"
                     >
-                        <span class="hidden sm:inline max-w-[110px] truncate">{{ meta.userName }}</span>
-                        <span>☰</span>
+                        <img v-if="userAvatar" :src="userAvatar" :alt="meta.userName" class="h-full w-full object-cover">
+                        <span v-else>{{ userInitials }}</span>
                     </button>
+
+                    <!-- Invisible file input for avatar upload -->
+                    <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatarSelected">
+
+                    <!-- Invisible click-outside catcher -->
+                    <div v-if="menuOpen" @click="menuOpen = false" class="fixed inset-0 z-40"></div>
+
                     <div
                         v-if="menuOpen"
                         @click="menuOpen = false"
-                        class="absolute right-0 mt-2 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl z-50 dark:border-slate-700 dark:bg-slate-900"
+                        class="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-slate-300 bg-white z-50 dark:border-slate-700 dark:bg-slate-900"
                     >
-                        <button v-if="boot" type="button" @click="showHistory = true" class="block sm:hidden w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
-                            Historial / Devoluciones
-                        </button>
-                        <button v-if="boot" type="button" @click="showCashClosing = true" class="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
-                            Control y Cierre de Caja
-                        </button>
-                        <button v-if="boot" type="button" @click="boot = null" class="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
-                            Cambiar de caja
-                        </button>
-                        <a :href="meta.classicPos" class="block rounded-lg px-3 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
-                            Ir al POS Clásico
-                        </a>
-                        <a :href="meta.backOffice" class="block rounded-lg px-3 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800">
-                            Panel Admin (ERP)
-                        </a>
+                        <!-- User Header (ERP style) -->
+                        <div class="flex items-center gap-2.5 border-b border-slate-200 px-3.5 py-2.5 dark:border-slate-800">
+                            <button
+                                type="button"
+                                @click.stop="triggerAvatarPicker"
+                                :disabled="uploadingAvatar"
+                                title="Cambiar foto de perfil"
+                                class="group relative flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full border border-slate-300 bg-slate-900 text-[11px] font-extrabold text-white transition-colors hover:border-blue-500 dark:border-slate-600 dark:bg-slate-950"
+                            >
+                                <img v-if="userAvatar" :src="userAvatar" :alt="meta.userName" class="h-full w-full object-cover">
+                                <span v-else>{{ userInitials }}</span>
+                                <span class="absolute inset-0 flex items-center justify-center bg-slate-950/65 opacity-0 transition-opacity group-hover:opacity-100">
+                                    <svg class="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                        <circle cx="12" cy="13" r="3" />
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-xs font-bold text-slate-900 dark:text-white">{{ meta.userName }}</p>
+                                <p v-if="meta.userEmail" class="truncate text-[11px] text-slate-500 dark:text-slate-400">{{ meta.userEmail }}</p>
+                                <button
+                                    type="button"
+                                    @click.stop="triggerAvatarPicker"
+                                    :disabled="uploadingAvatar"
+                                    class="mt-0.5 text-[10px] font-bold text-blue-600 hover:underline dark:text-blue-400"
+                                >
+                                    {{ uploadingAvatar ? 'Subiendo...' : 'Cambiar foto' }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Theme Switcher (ERP style) -->
+                        <div class="border-b border-slate-200 p-1.5 dark:border-slate-800">
+                            <div class="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-950">
+                                <button
+                                    type="button"
+                                    @click.stop="darkMode && toggleTheme()"
+                                    :class="!darkMode ? 'bg-white text-slate-900' : 'text-slate-500 hover:text-slate-200'"
+                                    class="flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-bold transition-colors"
+                                >
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="4" />
+                                        <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+                                    </svg>
+                                    Claro
+                                </button>
+                                <button
+                                    type="button"
+                                    @click.stop="!darkMode && toggleTheme()"
+                                    :class="darkMode ? 'bg-slate-800 text-white' : 'text-slate-500 hover:text-slate-900'"
+                                    class="flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-bold transition-colors"
+                                >
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                                    </svg>
+                                    Oscuro
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Menu Actions -->
+                        <div class="p-1.5 space-y-0.5">
+                            <button
+                                v-if="boot"
+                                type="button"
+                                @click="showHistory = true"
+                                class="flex sm:hidden w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Mis Ventas / Historial
+                            </button>
+                            <button
+                                v-if="boot"
+                                type="button"
+                                @click="showCashClosing = true"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
+                                Control y Cierre de Caja
+                            </button>
+                            <button
+                                v-if="boot && modern?.is_admin !== false && registers.length > 1"
+                                type="button"
+                                @click="boot = null"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                                </svg>
+                                Cambiar de caja
+                            </button>
+                            <a
+                                :href="meta.backOffice"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                                <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                                </svg>
+                                Panel ERP
+                            </a>
+                        </div>
+
+                        <!-- Sign Out -->
+                        <div class="border-t border-slate-200 p-1.5 dark:border-slate-800">
+                            <a
+                                href="/saas/logout"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                            >
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1" />
+                                </svg>
+                                Cerrar sesión
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -917,10 +1279,10 @@ onBeforeUnmount(() => {
                             <div class="flex items-center justify-between gap-2">
                                 <h3 class="text-base font-bold">{{ reg.name }}</h3>
                                 <span
-                                    :class="reg.session_state ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'"
+                                    :class="reg.live_session ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'"
                                     class="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                                 >
-                                    {{ reg.session_state ? 'Abierta' : 'Cerrada' }}
+                                    {{ reg.live_session ? 'Abierta' : 'Cerrada' }}
                                 </span>
                             </div>
                             <p class="mt-1 text-xs text-slate-500">{{ reg.warehouse_name || 'Almacén principal' }}</p>
@@ -931,7 +1293,7 @@ onBeforeUnmount(() => {
                             @click="selectRegister(reg)"
                             class="mt-5 h-11 w-full rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-700"
                         >
-                            {{ reg.session_state ? 'Entrar a Caja' : 'Abrir Sesión' }}
+                            {{ reg.live_session ? 'Entrar a Caja' : 'Abrir Sesión' }}
                         </button>
                     </div>
                 </div>
@@ -969,29 +1331,44 @@ onBeforeUnmount(() => {
                 class="min-h-0 min-w-0 flex-1 flex-col bg-slate-50 dark:bg-slate-950"
             >
                 <!-- Category Chips -->
-                <div class="flex items-center gap-2 overflow-x-auto scrollbar-hide border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
+                <div class="flex items-center gap-2 overflow-x-auto scrollbar-hide border-b border-slate-200/80 bg-white/95 backdrop-blur-xs px-3 py-2.5 dark:border-slate-800/90 dark:bg-slate-900/95">
                     <button
                         type="button"
                         @click="selectedCategoryId = null"
-                        :class="!selectedCategoryId ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'"
-                        class="flex-none rounded-full border px-3.5 py-1.5 text-xs font-semibold"
+                        :class="!selectedCategoryId
+                            ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white border-blue-400/50 shadow-[0_4px_14px_-3px_rgba(59,130,246,0.55)]'
+                            : 'bg-slate-100/80 text-slate-700 border-slate-200/80 hover:bg-slate-200/70 dark:bg-slate-800/70 dark:text-slate-200 dark:border-slate-700/70 dark:hover:bg-slate-700/80'"
+                        class="flex flex-none items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold tracking-tight transition-all duration-150 active:scale-[0.97]"
                     >
-                        Todos
+                        <span
+                            :class="!selectedCategoryId ? 'bg-white/90' : 'bg-blue-500/80'"
+                            class="h-1.5 w-1.5 rounded-full"
+                        ></span>
+                        <span>Todos</span>
                     </button>
                     <button
                         v-for="cat in categories"
                         :key="cat.id"
                         type="button"
                         @click="selectedCategoryId = cat.id"
-                        :style="categoryChipStyle(cat)"
+                        :style="categoryChipStyle(cat, selectedCategoryId === cat.id)"
                         :class="[
                             cat.color
-                                ? (selectedCategoryId === cat.id ? 'ring-2 ring-white/90 ring-offset-2 ring-offset-slate-900 shadow-sm' : 'opacity-90 hover:opacity-100')
-                                : (selectedCategoryId === cat.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700')
+                                ? (selectedCategoryId === cat.id
+                                    ? 'font-bold'
+                                    : 'text-slate-800 dark:text-slate-100 hover:brightness-110')
+                                : (selectedCategoryId === cat.id
+                                    ? 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white border-blue-400/50 shadow-[0_4px_14px_-3px_rgba(59,130,246,0.55)] font-bold'
+                                    : 'bg-slate-100/80 text-slate-700 border-slate-200/80 hover:bg-slate-200/70 dark:bg-slate-800/70 dark:text-slate-200 dark:border-slate-700/70 dark:hover:bg-slate-700/80')
                         ]"
-                        class="flex-none rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition"
+                        class="flex flex-none items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold tracking-tight whitespace-nowrap transition-all duration-150 active:scale-[0.97]"
                     >
-                        {{ cat.name }}
+                        <span
+                            :style="cat.color ? categoryDotStyle(cat, selectedCategoryId === cat.id) : {}"
+                            :class="!cat.color ? (selectedCategoryId === cat.id ? 'bg-white/90' : 'bg-slate-400/80 dark:bg-slate-500') : ''"
+                            class="h-2 w-2 flex-none rounded-full transition-transform duration-150"
+                        ></span>
+                        <span>{{ cat.name }}</span>
                     </button>
                 </div>
 
@@ -1024,7 +1401,10 @@ onBeforeUnmount(() => {
                             :key="p.id"
                             type="button"
                             @click="pickProduct(p)"
-                            class="relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition hover:border-blue-500 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900"
+                            :class="[
+                                'relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition hover:border-blue-500 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900',
+                                ghostOutOfStock && isOutOfStock(p) ? 'opacity-45 grayscale' : '',
+                            ]"
                         >
                             <span
                                 v-if="hasVariants(p)"
@@ -1032,17 +1412,44 @@ onBeforeUnmount(() => {
                             >
                                 Variantes
                             </span>
+                            <span
+                                v-else-if="isOutOfStock(p)"
+                                class="absolute left-1.5 top-1.5 z-10 rounded-md bg-slate-800/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs"
+                            >
+                                Sin stock
+                            </span>
+                            <span
+                                v-else-if="isLowStock(p)"
+                                class="absolute left-1.5 top-1.5 z-10 rounded-md border border-amber-300/40 bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 backdrop-blur-xs shadow-xs"
+                            >
+                                Bajo stock
+                            </span>
                             <div v-if="boot.config.show_product_images" class="aspect-[4/3] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center">
                                 <img v-if="p.image" :src="p.image" :alt="p.name" class="h-full w-full object-cover">
                                 <span v-else class="text-xl font-bold text-slate-300 dark:text-slate-600">{{ (p.name || '?')[0] }}</span>
                             </div>
                             <div class="flex flex-1 flex-col p-2.5">
                                 <span class="line-clamp-2 text-xs font-semibold leading-snug">{{ p.name }}</span>
-                                <div class="mt-auto flex items-end justify-between pt-2">
-                                    <span class="tabular-nums text-sm font-extrabold text-blue-600 dark:text-blue-400">
-                                        {{ formatMoney(productPrice(p)) }}
+                                <div class="mt-auto flex items-end justify-between gap-1.5 pt-2">
+                                    <span
+                                        :class="[
+                                            'tabular-nums font-extrabold text-blue-600 dark:text-blue-400',
+                                            isProductPriceRange(p) ? 'text-xs' : 'text-sm',
+                                        ]"
+                                    >
+                                        {{ formatProductPrice(p) }}
                                     </span>
-                                    <span v-if="!hasVariants(p) && productStock(p) !== null" class="text-[10px] font-semibold text-slate-400">
+                                    <span
+                                        v-if="productStock(p) !== null"
+                                        :class="[
+                                            'flex-none rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none',
+                                            isOutOfStock(p)
+                                                ? 'bg-red-500/20 text-red-700 border border-red-500/30 dark:text-red-300'
+                                                : (isLowStock(p)
+                                                    ? 'bg-amber-500/25 text-amber-800 border border-amber-500/40 dark:text-amber-200'
+                                                    : 'bg-slate-200 text-slate-800 border border-slate-300/70 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'),
+                                        ]"
+                                    >
                                         {{ productStock(p) }} u.
                                     </span>
                                 </div>
@@ -1056,18 +1463,43 @@ onBeforeUnmount(() => {
                             :key="p.id"
                             type="button"
                             @click="pickProduct(p)"
-                            class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-blue-500 dark:border-slate-800 dark:bg-slate-900"
+                            :class="[
+                                'flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-blue-500 dark:border-slate-800 dark:bg-slate-900',
+                                ghostOutOfStock && isOutOfStock(p) ? 'opacity-45 grayscale' : '',
+                            ]"
                         >
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
                                     <p class="truncate text-sm font-semibold">{{ p.name }}</p>
                                     <span v-if="hasVariants(p)" class="rounded bg-blue-600/20 px-1.5 py-0.5 text-[10px] font-bold text-blue-400">Variantes</span>
+                                    <span v-else-if="isOutOfStock(p)" class="rounded bg-slate-700/30 px-1.5 py-0.5 text-[10px] font-bold text-slate-400">Sin stock</span>
+                                    <span v-else-if="isLowStock(p)" class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">Bajo stock ({{ productStock(p) }})</span>
                                 </div>
                                 <p class="text-xs text-slate-500">{{ p.barcode || p.sku || '' }}</p>
                             </div>
-                            <span class="tabular-nums text-sm font-extrabold text-blue-600 dark:text-blue-400">
-                                {{ formatMoney(productPrice(p)) }}
-                            </span>
+                            <div class="flex flex-none items-center gap-2">
+                                <span
+                                    v-if="productStock(p) !== null"
+                                    :class="[
+                                        'rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none',
+                                        isOutOfStock(p)
+                                            ? 'bg-red-500/20 text-red-700 border border-red-500/30 dark:text-red-300'
+                                            : (isLowStock(p)
+                                                ? 'bg-amber-500/25 text-amber-800 border border-amber-500/40 dark:text-amber-200'
+                                                : 'bg-slate-200 text-slate-800 border border-slate-300/70 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-600'),
+                                    ]"
+                                >
+                                    {{ productStock(p) }} u.
+                                </span>
+                                <span
+                                    :class="[
+                                        'tabular-nums font-extrabold text-blue-600 dark:text-blue-400 whitespace-nowrap',
+                                        isProductPriceRange(p) ? 'text-xs sm:text-sm' : 'text-sm',
+                                    ]"
+                                >
+                                    {{ formatProductPrice(p) }}
+                                </span>
+                            </div>
                         </button>
                     </div>
                 </div>
@@ -1094,24 +1526,31 @@ onBeforeUnmount(() => {
             <!-- Right: Cart & Checkout -->
             <aside
                 :class="activeTab === 'cart' ? 'flex' : 'hidden lg:flex'"
-                class="min-h-0 w-full lg:w-[400px] flex-none flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                class="min-h-0 w-full lg:w-[410px] flex-none flex-col border-l border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"
             >
                 <!-- Customer + Document Mode Switcher -->
-                <div class="space-y-2 border-b border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                <div class="space-y-2.5 border-b border-slate-300 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-950">
                     <div class="flex items-center gap-2">
                         <button
                             type="button"
                             @click="showCustomer = true"
-                            class="flex h-10 min-w-0 flex-1 items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-left text-xs font-semibold hover:border-blue-400 dark:border-slate-700 dark:bg-slate-900"
+                            class="group flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-300 bg-white px-2.5 text-left transition-colors hover:border-blue-500 dark:border-slate-600 dark:bg-slate-800/90 dark:hover:border-blue-400"
                         >
-                            <span class="truncate">{{ selectedCustomer ? selectedCustomer.name : 'Cliente ocasional (General)' }}</span>
-                            <span class="ml-2 text-blue-600 dark:text-blue-400">Cambiar</span>
+                            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-blue-600 text-[11px] font-bold text-white">
+                                {{ (selectedCustomer?.name || 'C').slice(0, 1).toUpperCase() }}
+                            </span>
+                            <span class="min-w-0 flex-1 truncate text-xs font-bold text-slate-900 dark:text-white">
+                                {{ selectedCustomer ? selectedCustomer.name : 'Cliente ocasional (General)' }}
+                            </span>
+                            <span class="flex-none rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 transition-colors group-hover:bg-blue-100 dark:border-blue-500/40 dark:bg-blue-500/20 dark:text-blue-200 dark:group-hover:bg-blue-500/30">
+                                Cambiar
+                            </span>
                         </button>
                         <button
                             v-if="selectedCustomer"
                             type="button"
                             @click="selectedCustomer = null"
-                            class="flex h-10 w-10 flex-none items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-red-500 dark:border-slate-700 dark:bg-slate-900"
+                            class="flex h-11 w-10 flex-none items-center justify-center rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 transition-colors hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-600 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:border-rose-500 dark:hover:bg-rose-500/20 dark:hover:text-rose-300"
                             title="Quitar cliente"
                         >
                             ✕
@@ -1119,15 +1558,15 @@ onBeforeUnmount(() => {
                     </div>
 
                     <!-- 3-Way Document Mode -->
-                    <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-950">
+                    <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-300 bg-slate-200/80 p-1 dark:border-slate-700 dark:bg-slate-900">
                         <button
                             v-if="modern.settings?.allow_receipt_mode !== false"
                             type="button"
                             @click="documentMode = 'receipt'"
                             :class="documentMode === 'receipt'
-                                ? 'bg-emerald-600 text-white shadow-sm'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
-                            class="rounded-lg py-1.5 text-xs font-bold transition"
+                                ? 'bg-emerald-600 text-white'
+                                : 'text-slate-700 hover:bg-slate-300/60 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            class="rounded-lg py-1.5 text-xs font-bold tracking-tight transition-colors"
                         >
                             Solo Recibo
                         </button>
@@ -1136,9 +1575,9 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="documentMode = 'invoice'"
                             :class="documentMode === 'invoice'
-                                ? 'bg-blue-600 text-white shadow-sm'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
-                            class="rounded-lg py-1.5 text-xs font-bold transition"
+                                ? 'bg-blue-600 text-white'
+                                : 'text-slate-700 hover:bg-slate-300/60 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            class="rounded-lg py-1.5 text-xs font-bold tracking-tight transition-colors"
                         >
                             Factura
                         </button>
@@ -1147,9 +1586,9 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="documentMode = 'quotation'"
                             :class="documentMode === 'quotation'
-                                ? 'bg-amber-600 text-white shadow-sm'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'"
-                            class="rounded-lg py-1.5 text-xs font-bold transition"
+                                ? 'bg-violet-600 text-white'
+                                : 'text-slate-700 hover:bg-slate-300/60 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            class="rounded-lg py-1.5 text-xs font-bold tracking-tight transition-colors"
                         >
                             Cotización
                         </button>
@@ -1157,93 +1596,167 @@ onBeforeUnmount(() => {
                 </div>
 
                 <!-- Cart Lines -->
-                <div class="flex-1 overflow-y-auto p-3 space-y-2">
-                    <div v-if="!cart.length" class="flex h-full flex-col items-center justify-center py-10 text-center text-slate-400">
-                        <p class="text-sm font-medium">El carrito está vacío</p>
-                        <p class="mt-1 text-xs">Toca un producto o escanea un código de barras.</p>
+                <div class="flex-1 overflow-y-auto bg-white p-3 space-y-2 dark:bg-slate-900">
+                    <div v-if="!cart.length" class="flex h-full flex-col items-center justify-center py-12 text-center">
+                        <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-300 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2 5h12m-9 0a1 1 0 102 0m7 0a1 1 0 102 0" />
+                            </svg>
+                        </div>
+                        <p class="text-sm font-bold text-slate-700 dark:text-slate-200">El carrito está vacío</p>
+                        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Toca un producto o escanea un código de barras.</p>
                     </div>
 
                     <div
                         v-for="line in cart"
                         :key="line.uuid"
-                        class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-2.5 dark:border-slate-800"
+                        class="flex items-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 p-2 transition-colors hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/80 dark:hover:border-slate-500"
                     >
+                        <div class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-lg border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900">
+                            <img v-if="lineProductImage(line)" :src="lineProductImage(line)" :alt="line.name" class="h-full w-full object-cover">
+                            <span v-else class="text-xs font-bold text-slate-500 dark:text-slate-300">{{ (line.name || '?')[0] }}</span>
+                        </div>
+
                         <div class="min-w-0 flex-1">
-                            <p class="truncate text-xs font-bold">{{ line.name }}</p>
-                            <p class="text-[11px] text-slate-500">
-                                {{ formatMoney(line.price_unit) }} c/u
-                                <span v-if="line.discount > 0" class="text-emerald-600 font-semibold">(-{{ line.discount }}%)</span>
-                            </p>
+                            <p class="truncate text-xs font-bold text-slate-900 dark:text-white">{{ line.name }}</p>
+                            <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                <span class="tabular-nums">{{ formatMoney(line.price_unit) }} c/u</span>
+                                <span v-if="line.discount > 0" class="rounded bg-emerald-600 px-1 py-0.5 text-[10px] font-bold text-white">
+                                    -{{ line.discount }}%
+                                </span>
+                            </div>
                         </div>
 
-                        <div class="flex items-center gap-1">
-                            <button type="button" @click="updateQty(line, -1)" class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-sm font-bold dark:border-slate-700">−</button>
-                            <span class="w-8 text-center tabular-nums text-xs font-bold">{{ line.qty }}</span>
-                            <button type="button" @click="updateQty(line, 1)" class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-sm font-bold dark:border-slate-700">+</button>
+                        <div class="flex flex-none items-center rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-950">
+                            <button
+                                type="button"
+                                @click="updateQty(line, -1)"
+                                class="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-slate-800 transition-colors hover:bg-slate-200 dark:text-slate-100 dark:hover:bg-slate-800"
+                            >−</button>
+                            <span class="w-7 text-center tabular-nums text-xs font-extrabold text-slate-900 dark:text-white">{{ line.qty }}</span>
+                            <button
+                                type="button"
+                                @click="updateQty(line, 1)"
+                                class="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-slate-800 transition-colors hover:bg-slate-200 dark:text-slate-100 dark:hover:bg-slate-800"
+                            >+</button>
                         </div>
 
-                        <div class="w-20 text-right tabular-nums text-xs font-extrabold tabular-nums">
-                            {{ formatMoney(line.qty * line.price_unit * (1 - (line.discount || 0) / 100)) }}
+                        <div class="flex flex-none flex-col items-end">
+                            <span class="tabular-nums text-xs font-extrabold text-slate-950 dark:text-white">
+                                {{ formatMoney(line.qty * line.price_unit * (1 - (line.discount || 0) / 100)) }}
+                            </span>
+                            <button
+                                type="button"
+                                @click="removeCartLine(line)"
+                                class="mt-0.5 text-[10px] font-semibold text-slate-500 transition-colors hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
+                                title="Quitar línea"
+                            >Quitar</button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Preset Discounts & Coupons -->
-                <div class="border-t border-slate-200 bg-slate-50/70 px-3 py-2 space-y-2 dark:border-slate-800 dark:bg-slate-950/40">
-                    <div v-if="modern.discounts?.length" class="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+                <!-- Discounts Panel -->
+                <div
+                    v-if="modern.discounts?.length || modern.settings?.allow_manual_discount !== false"
+                    class="border-t border-slate-300 bg-slate-100 px-3 py-2.5 space-y-2 dark:border-slate-700 dark:bg-slate-950"
+                >
+                    <div class="flex h-5 items-center justify-between">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                                Descuentos
+                            </span>
+                            <span
+                                :class="totalDiscountAmount > 0.001
+                                    ? 'opacity-100 bg-emerald-600 text-white'
+                                    : 'opacity-0 pointer-events-none'"
+                                class="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums transition-opacity duration-150"
+                            >
+                                -{{ formatMoney(totalDiscountAmount) }}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            @click="clearActiveDiscount"
+                            :class="hasAnyDiscount
+                                ? 'opacity-100 text-rose-600 hover:underline dark:text-rose-400'
+                                : 'opacity-0 pointer-events-none'"
+                            class="text-[11px] font-bold transition-opacity duration-150"
+                        >
+                            Quitar
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <button
                             v-for="d in modern.discounts"
                             :key="d.id"
                             type="button"
                             @click="applyPresetDiscount(d)"
-                            :class="selectedDiscount?.id === d.id ? 'border-emerald-600 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'"
-                            class="flex-none rounded-lg border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
+                            :class="selectedDiscount?.id === d.id
+                                ? 'border-emerald-500 bg-emerald-600 text-white'
+                                : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-400'"
+                            class="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors"
                         >
-                            {{ d.name }}
+                            <span class="text-xs font-bold leading-none">{{ d.name }}</span>
+                            <span
+                                :class="selectedDiscount?.id === d.id
+                                    ? 'bg-emerald-800/60 text-white'
+                                    : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100'"
+                                class="rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none"
+                            >
+                                {{ formatDiscountValue(d) }}
+                            </span>
+                            <span v-if="d.requires_pin" class="text-[10px]" title="Requiere PIN de supervisor">🔒</span>
                         </button>
-                    </div>
 
-                    <div class="flex items-center gap-1.5">
-                        <input
-                            v-model="couponInput"
-                            @keydown.enter.prevent="applyCouponCode"
-                            type="text"
-                            placeholder="Cupón..."
-                            class="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                        >
-                        <button type="button" @click="applyCouponCode" class="h-8 rounded-lg bg-slate-800 px-2.5 text-[11px] font-bold text-white dark:bg-slate-700">Aplicar</button>
-                        <input
+                        <div
                             v-if="modern.settings?.allow_manual_discount !== false"
-                            :value="manualDiscountPct"
-                            @change="applyManualDiscount($event.target.value)"
-                            type="number"
-                            min="0"
-                            max="100"
-                            placeholder="% Desc."
-                            class="h-8 w-16 rounded-lg border border-slate-300 bg-white px-2 text-right tabular-nums text-xs dark:border-slate-700 dark:bg-slate-900"
+                            class="ml-auto flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1 dark:border-slate-600 dark:bg-slate-800"
                             title="Descuento manual (%)"
                         >
+                            <span class="text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Manual</span>
+                            <input
+                                :value="manualDiscountPct || ''"
+                                @change="applyManualDiscount($event.target.value)"
+                                type="number"
+                                min="0"
+                                max="100"
+                                placeholder="0"
+                                class="w-10 bg-transparent text-right tabular-nums text-xs font-extrabold text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white dark:placeholder:text-slate-400"
+                            >
+                            <span class="text-xs font-bold text-slate-600 dark:text-slate-300">%</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Totals & Primary Action -->
-                <div class="border-t border-slate-200 p-3 space-y-2 dark:border-slate-800">
+                <div class="border-t border-slate-300 bg-white p-3 space-y-2.5 dark:border-slate-700 dark:bg-slate-900">
                     <div class="space-y-1 text-xs">
-                        <div class="flex justify-between text-slate-500">
+                        <div class="flex justify-between font-medium text-slate-600 dark:text-slate-300">
                             <span>Subtotal</span>
-                            <span class="tabular-nums">{{ formatMoney(grossSubtotal) }}</span>
+                            <span class="tabular-nums font-bold text-slate-800 dark:text-slate-100">{{ formatMoney(rawSubtotal) }}</span>
                         </div>
-                        <div v-if="cartDiscountAmount > 0" class="flex justify-between font-semibold text-emerald-600">
-                            <span>Descuento {{ selectedDiscount ? `(${selectedDiscount.name})` : '' }}</span>
-                            <span class="tabular-nums">-{{ formatMoney(cartDiscountAmount) }}</span>
+                        <div
+                            :class="totalDiscountAmount > 0.001
+                                ? 'opacity-100 font-bold text-emerald-700 dark:text-emerald-400'
+                                : 'opacity-40 text-slate-500 dark:text-slate-400'"
+                            class="flex justify-between transition-opacity duration-150"
+                        >
+                            <span>
+                                Descuento
+                                <template v-if="selectedDiscount">({{ selectedDiscount.name }})</template>
+                                <template v-else-if="manualDiscountPct > 0">({{ manualDiscountPct }}%)</template>
+                                <template v-else-if="lineDiscountAmount > 0.001">(líneas)</template>
+                            </span>
+                            <span class="tabular-nums">{{ totalDiscountAmount > 0.001 ? `-${formatMoney(totalDiscountAmount)}` : '—' }}</span>
                         </div>
-                        <div v-if="estimatedTax > 0" class="flex justify-between text-slate-500">
+                        <div v-if="estimatedTax > 0" class="flex justify-between font-medium text-slate-600 dark:text-slate-300">
                             <span>Impuestos</span>
-                            <span class="tabular-nums">{{ formatMoney(estimatedTax) }}</span>
+                            <span class="tabular-nums font-bold text-slate-800 dark:text-slate-100">{{ formatMoney(estimatedTax) }}</span>
                         </div>
-                        <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-extrabold dark:border-slate-800">
-                            <span>Total</span>
-                            <span class="tabular-nums text-blue-600 dark:text-blue-400 tabular-nums">{{ formatMoney(grandTotal) }}</span>
+                        <div class="flex items-baseline justify-between border-t border-slate-300 pt-2 dark:border-slate-700">
+                            <span class="text-sm font-bold text-slate-900 dark:text-white">Total</span>
+                            <span class="tabular-nums text-xl font-extrabold tracking-tight text-slate-950 dark:text-white">{{ formatMoney(grandTotal) }}</span>
                         </div>
                     </div>
 
@@ -1252,7 +1765,7 @@ onBeforeUnmount(() => {
                             v-if="cart.length"
                             type="button"
                             @click="clearCart"
-                            class="h-12 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                            class="h-12 rounded-xl border border-slate-300 bg-slate-100 px-3.5 text-xs font-bold text-slate-800 transition-colors hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-rose-500 dark:hover:bg-rose-500/20 dark:hover:text-rose-300"
                         >
                             {{ t('clear') }}
                         </button>
@@ -1261,9 +1774,11 @@ onBeforeUnmount(() => {
                             :disabled="!cart.length || submitting"
                             @click="handlePrimaryAction"
                             :class="documentMode === 'quotation'
-                                ? 'bg-amber-600 hover:bg-amber-700'
-                                : (documentMode === 'invoice' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-emerald-600 hover:bg-emerald-700')"
-                            class="h-12 flex-1 rounded-xl text-sm font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
+                                ? 'bg-violet-600 hover:bg-violet-500'
+                                : (documentMode === 'invoice'
+                                    ? 'bg-blue-600 hover:bg-blue-500'
+                                    : 'bg-emerald-600 hover:bg-emerald-500')"
+                            class="h-12 flex-1 rounded-xl text-sm font-extrabold tracking-tight text-white transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                         >
                             <template v-if="documentMode === 'quotation'">
                                 {{ t('saveQuotation') }} · {{ formatMoney(grandTotal) }}
@@ -1281,7 +1796,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Opening Control Modal -->
-        <div v-if="pendingOpeningSession" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div v-if="pendingOpeningSession" @click.self="pendingOpeningSession = null" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
             <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-900">
                 <h2 class="text-base font-bold">Apertura de Caja</h2>
                 <p class="mt-1 text-xs text-slate-500">Ingresa el efectivo inicial en gaveta para comenzar.</p>
@@ -1300,7 +1815,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Supervisor PIN Modal -->
-        <div v-if="pinModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div v-if="pinModal.open" @click.self="pinModal.open = false" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
             <div class="w-full max-w-xs rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-900">
                 <h2 class="text-base font-bold">Autorización Supervisor</h2>
                 <p class="mt-1 text-xs text-slate-500">Ingresa el PIN para aplicar este descuento.</p>
@@ -1337,6 +1852,7 @@ onBeforeUnmount(() => {
             :open="showPayment"
             :total="grandTotal"
             :payment-methods="boot?.payment_methods || []"
+            :default-payment-method-id="modern?.settings?.default_payment_method_id"
             :document-mode="documentMode"
             :customer="selectedCustomer"
             :format-money="formatMoney"
@@ -1356,9 +1872,27 @@ onBeforeUnmount(() => {
         <SessionHistoryModal
             :open="showHistory"
             :session-id="boot?.session?.id"
+            :payment-methods="boot?.payment_methods || []"
+            :is-admin="modern?.is_admin !== false"
+            :current-user-id="modern?.current_user_id"
+            :require-admin-for-refunds="Boolean(modern?.settings?.require_admin_for_refunds)"
+            :receipt-format="modern?.settings?.receipt_format || '80mm'"
             :format-money="formatMoney"
             @close="showHistory = false"
+            @notify="notify"
+            @open-detail="detailOrderId = $event"
             @load-refund="loadRefundIntoCart"
+        />
+
+        <OrderDetailModal
+            :open="Boolean(detailOrderId)"
+            :order-id="detailOrderId"
+            :receipt-format="modern?.settings?.receipt_format || '80mm'"
+            :is-admin="modern?.is_admin !== false"
+            :require-admin-for-refunds="Boolean(modern?.settings?.require_admin_for_refunds)"
+            :format-money="formatMoney"
+            @close="detailOrderId = null"
+            @notify="notify"
         />
 
         <CashClosingModal
@@ -1372,6 +1906,7 @@ onBeforeUnmount(() => {
 
         <CustomerModal
             :open="showCustomer"
+            :initial-partners="boot?.partners || []"
             @close="showCustomer = false"
             @select="selectedCustomer = $event"
         />
@@ -1379,8 +1914,10 @@ onBeforeUnmount(() => {
         <ReceiptModal
             :open="showReceipt"
             :result="receiptResult"
+            :settings="modern?.settings"
             :format-money="formatMoney"
             @close="showReceipt = false"
+            @open-detail="showReceipt = false; detailOrderId = $event"
         />
     </div>
 </template>

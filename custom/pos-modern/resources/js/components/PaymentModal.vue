@@ -5,6 +5,7 @@ const props = defineProps({
     open: Boolean,
     total: Number,
     paymentMethods: Array,
+    defaultPaymentMethodId: [Number, String],
     documentMode: String, // 'receipt' | 'invoice'
     customer: Object,
     formatMoney: Function,
@@ -21,7 +22,10 @@ watch(
     () => props.open,
     (isOpen) => {
         if (isOpen) {
-            const firstMethod = props.paymentMethods?.[0];
+            const preferred = props.defaultPaymentMethodId
+                ? props.paymentMethods?.find((m) => Number(m.id) === Number(props.defaultPaymentMethodId))
+                : null;
+            const firstMethod = preferred || props.paymentMethods?.[0];
             selectedMethodId.value = firstMethod?.id ?? null;
             payments.value = [];
             amountInput.value = Number(props.total || 0).toFixed(2);
@@ -29,18 +33,29 @@ watch(
     }
 );
 
+const isRefund = computed(() => Number(props.total || 0) < 0);
+
 const paidTotal = computed(() =>
     payments.value.reduce((sum, p) => sum + Number(p.amount || 0), 0)
 );
 
-const isRefund = computed(() => Number(props.total || 0) < 0);
+const pendingAmount = computed(() => {
+    const val = Number(amountInput.value);
+    if (!Number.isFinite(val)) return 0;
+    return isRefund.value ? Math.min(0, val) : Math.max(0, val);
+});
+
+const effectivePaid = computed(() =>
+    Number((paidTotal.value + pendingAmount.value).toFixed(2))
+);
+
 const remaining = computed(() => {
-    const diff = Number((props.total - paidTotal.value).toFixed(2));
+    const diff = Number((props.total - effectivePaid.value).toFixed(2));
     return isRefund.value ? Math.min(0, diff) : Math.max(0, diff);
 });
 const change = computed(() => {
     if (isRefund.value) return 0;
-    return Math.max(0, Number((paidTotal.value - props.total).toFixed(2)));
+    return Math.max(0, Number((effectivePaid.value - props.total).toFixed(2)));
 });
 const canConfirm = computed(() => {
     if (props.submitting) return false;
@@ -105,7 +120,7 @@ function handleConfirm() {
 </script>
 
 <template>
-    <div v-if="open" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
+    <div v-if="open" @click.self="$emit('close')" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
         <div class="flex max-h-[100dvh] sm:max-h-[90dvh] w-full sm:max-w-3xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
             <!-- Header -->
             <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
@@ -203,6 +218,8 @@ function handleConfirm() {
                         <div class="flex gap-2">
                             <input
                                 v-model="amountInput"
+                                @focus="$event.target.select()"
+                                @click="$event.target.select()"
                                 type="number"
                                 step="0.01"
                                 min="0"

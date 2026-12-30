@@ -41,7 +41,6 @@ class PosModernTerminalController extends Controller
             'userEmail'     => $user?->email ?? '',
             'userAvatar'    => $avatar,
             'backOffice'    => url('/admin'),
-            'classicPos'    => url('/pos'),
             'logoutUrl'     => route('point-of-sale.pos.logout'),
             'csrfToken'     => csrf_token(),
             'locale'        => app()->getLocale(),
@@ -50,6 +49,9 @@ class PosModernTerminalController extends Controller
             'darkBrandLogo' => $branding['dark_logo'],
             'favicon'       => $branding['favicon'],
             'cssVariables'  => $branding['css'],
+            'defaultConfigId' => $user && \Illuminate\Support\Facades\Schema::hasColumn('users', 'pos_default_config_id')
+                ? ($user->pos_default_config_id ?: '')
+                : '',
             'assetVersion'  => @filemtime(__DIR__ . '/../../../public/dist/app.js') ?: time(),
         ]);
     }
@@ -213,33 +215,78 @@ class PosModernTerminalController extends Controller
         ]);
     }
 
+    public function updateAvatar(Request $request): JsonResponse
+    {
+        $request->validate([
+            'avatar' => ['required', 'image', 'max:4096'],
+        ]);
+
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        $partner = $user->partner;
+        if (! $partner) {
+            $partner = Partner::query()->create([
+                'name'       => $user->name,
+                'email'      => $user->email,
+                'company_id' => $user->default_company_id,
+                'creator_id' => $user->id,
+                'sub_type'   => 'individual',
+            ]);
+            if (isset($user->partner_id)) {
+                $user->partner_id = $partner->id;
+                $user->save();
+            } else {
+                DB::table('users')->where('id', $user->id)->update(['partner_id' => $partner->id]);
+            }
+        }
+
+        $oldPath = $partner->avatar;
+        $path = $request->file('avatar')->store('partners', 'public');
+
+        $partner->avatar = $path;
+        $partner->save();
+
+        if ($oldPath && $oldPath !== $path && Storage::disk('public')->exists($oldPath)) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return response()->json([
+            'avatar_url' => url('/pos-modern/media/' . ltrim($path, '/')),
+        ]);
+    }
+
     public function storePartner(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'name'    => ['required', 'string', 'max:255'],
-            'email'   => ['nullable', 'email', 'max:255'],
-            'phone'   => ['nullable', 'string', 'max:64'],
-            'mobile'  => ['nullable', 'string', 'max:64'],
-            'street1' => ['nullable', 'string', 'max:255'],
-            'city'    => ['nullable', 'string', 'max:128'],
+            'sub_type' => ['nullable', 'in:individual,company'],
+            'name'     => ['required', 'string', 'max:255'],
+            'tax_id'   => ['nullable', 'string', 'max:64'],
+            'email'    => ['nullable', 'email', 'max:255'],
+            'phone'    => ['nullable', 'string', 'max:64'],
+            'mobile'   => ['nullable', 'string', 'max:64'],
+            'street1'  => ['nullable', 'string', 'max:255'],
+            'city'     => ['nullable', 'string', 'max:128'],
         ]);
 
         $user = Auth::user();
 
         $partner = Partner::query()->create([
-            'name'       => $data['name'],
-            'email'      => $data['email'] ?? null,
-            'phone'      => $data['phone'] ?? null,
-            'mobile'     => $data['mobile'] ?? ($data['phone'] ?? null),
-            'street1'    => $data['street1'] ?? null,
-            'city'       => $data['city'] ?? null,
-            'company_id' => $user?->default_company_id,
-            'creator_id' => $user?->id,
-            'sub_type'   => 'individual',
+            'name'          => $data['name'],
+            'tax_id'        => $data['tax_id'] ?? null,
+            'email'         => $data['email'] ?? null,
+            'phone'         => $data['phone'] ?? ($data['mobile'] ?? null),
+            'mobile'        => $data['mobile'] ?? ($data['phone'] ?? null),
+            'street1'       => $data['street1'] ?? null,
+            'city'          => $data['city'] ?? null,
+            'company_id'    => $user?->default_company_id,
+            'creator_id'    => $user?->id,
+            'sub_type'      => $data['sub_type'] ?? 'individual',
+            'customer_rank' => 1,
         ]);
 
         return response()->json([
-            'data' => $partner->only(['id', 'name', 'email', 'phone', 'mobile', 'street1', 'city']),
+            'data' => $partner->only(['id', 'name', 'tax_id', 'email', 'phone', 'mobile', 'street1', 'city', 'sub_type']),
         ], 201);
     }
 }

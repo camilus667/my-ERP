@@ -30,7 +30,7 @@ trait ConfiguresAttributeOrderForm
             $this->enableOptionsReorder($optionsSection->getDefaultChildComponents());
         }
 
-        $orderSection = Section::make('Orden en POS Moderno')
+        $orderSection = Section::make('Orden en POS')
             ->compact()
             ->hidden(function ($get, $record): bool {
                 $type = $get('type') ?? ($record?->type ?? null);

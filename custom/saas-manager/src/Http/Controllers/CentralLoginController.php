@@ -16,8 +16,28 @@ use Illuminate\View\View;
 
 class CentralLoginController extends Controller
 {
-    public function showLogin(): View
+    public function showLogin(Request $request): View|RedirectResponse
     {
+        if (Auth::guard('super_admin')->check()) {
+            return redirect('/super-admin');
+        }
+
+        $slug = IdentifyTenant::resolveSlugFromCookie($request);
+        if ($slug) {
+            $tenant = Tenant::where('slug', $slug)->first();
+            if ($tenant && $tenant->isActive()) {
+                try {
+                    IdentifyTenant::activateTenant($tenant);
+                    if (Auth::guard('web')->check()) {
+                        return redirect('/admin');
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        } elseif (Auth::guard('web')->check()) {
+            return redirect('/admin');
+        }
+
         return view('saas-manager::login');
     }
 

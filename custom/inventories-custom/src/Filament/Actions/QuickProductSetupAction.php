@@ -81,6 +81,7 @@ class QuickProductSetupAction
                         ->label($attrName)
                         ->multiple()
                         ->searchable()
+                        ->preload()
                         ->default($selectedOptIds)
                         ->options(function () use ($attrId): array {
                             $options = AttributeOption::query()
@@ -115,6 +116,7 @@ class QuickProductSetupAction
                                 ->label(empty($attrSelects) ? 'Atributo' : 'Agregar otro atributo')
                                 ->options($extraAttrOptions)
                                 ->searchable()
+                                ->preload()
                                 ->live()
                                 ->afterStateUpdated(function ($state, Get $get, Set $set) use ($product): void {
                                     $set('extra_option_ids', []);
@@ -125,6 +127,7 @@ class QuickProductSetupAction
                                 ->label('Opciones / Tallas')
                                 ->multiple()
                                 ->searchable()
+                                ->preload()
                                 ->options(function (Get $get): array {
                                     $attributeId = (int) $get('extra_attribute_id');
                                     if (! $attributeId) {
@@ -163,6 +166,7 @@ class QuickProductSetupAction
                                     ->pluck('full_name', 'id'))
                                 ->default($defaultLocationId)
                                 ->searchable()
+                                ->preload()
                                 ->required($locationsEnabled)
                                 ->visible($locationsEnabled)
                                 ->live()
@@ -185,10 +189,10 @@ class QuickProductSetupAction
                                 ->reorderable(false)
                                 ->default($defaultRows)
                                 ->table([
-                                    TableColumn::make('label')->label('Variante')->width('52%'),
-                                    TableColumn::make('cost')->label('Costo '.self::resolveCurrencySymbol($product))->width('110px'),
-                                    TableColumn::make('price')->label('Precio '.self::resolveCurrencySymbol($product))->width('110px'),
-                                    TableColumn::make('qty')->label('Stock')->width('145px'),
+                                    TableColumn::make('label')->label('Variante'),
+                                    TableColumn::make('cost')->label('Costo '.self::resolveCurrencySymbol($product))->width('115px'),
+                                    TableColumn::make('price')->label('Precio '.self::resolveCurrencySymbol($product))->width('115px'),
+                                    TableColumn::make('qty')->label('Stock'.(($uom = $product->uom?->name) && mb_strtolower($uom) !== 'unidades' ? " ({$uom})" : ''))->width('115px'),
                                 ])
                                 ->schema([
                                     Hidden::make('id'),
@@ -207,8 +211,7 @@ class QuickProductSetupAction
                                     TextInput::make('qty')
                                         ->numeric()
                                         ->minValue(0)
-                                        ->step('any')
-                                        ->suffix($product->uom?->name ?: null),
+                                        ->step('any'),
                                 ]),
                         ]),
                 ];

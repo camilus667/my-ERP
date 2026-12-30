@@ -211,7 +211,10 @@ try {
 	Write-Host "[OK]  Servidor web Caddy activo y precalentado en http://127.0.0.1:8000" -ForegroundColor Green
 
 	# 8. Informacion de acceso (solo cuando todo cargo)
+	$coreVersion = (git -C $coreDir describe --tags --always 2>$null)
+	if (-not $coreVersion) { $coreVersion = "desconocida" }
 	Write-Host "`n----------------------------------------------------------" -ForegroundColor DarkGray
+	Write-Host "  Core Version:     $coreVersion" -ForegroundColor Green
 	Write-Host "  URL Unica Login:  https://erp.versa.pp.ua/login" -ForegroundColor Magenta
 	Write-Host "  URL Local Login:  http://127.0.0.1:8000/login" -ForegroundColor Cyan
 	Write-Host "  Super Admin:      http://127.0.0.1:8000/super-admin" -ForegroundColor Yellow

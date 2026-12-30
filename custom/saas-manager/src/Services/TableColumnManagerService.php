@@ -57,18 +57,28 @@ class TableColumnManagerService
             ],
             'inventory:products' => [
                 'module' => 'Inventario',
-                'label'  => 'Productos: Productos (todas las pestañas)',
+                'label'  => 'Productos: Productos (Inventario · Facturas · POS)',
                 'tables' => [
                     'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListProductsWithQuickSetup',
+                    'Aureus\\InventoriesCustom\\Filament\\Overrides\\BaseListProductsWithQuickSetup',
+                    'Aureus\\PosModern\\Filament\\Overrides\\PosListProductsClean',
                     'Webkul\\Inventory\\Filament\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ListProducts',
+                    'Webkul\\Product\\Filament\\Resources\\ProductResource\\Pages\\ListProducts',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Customers\\Resources\\ProductResource\\Pages\\ListProducts',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Vendors\\Resources\\ProductResource\\Pages\\ListProducts',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ListProducts',
                 ],
             ],
             'inventory:variants' => [
                 'module' => 'Inventario',
-                'label'  => 'Productos: Variantes',
+                'label'  => 'Productos: Variantes (Inventario · Facturas · POS)',
                 'tables' => [
                     'Aureus\\InventoriesCustom\\Filament\\Overrides\\ManageVariantsOrdered',
                     'Webkul\\Inventory\\Filament\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ManageVariants',
+                    'Webkul\\Product\\Filament\\Resources\\ProductResource\\Pages\\ManageVariants',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Customers\\Resources\\ProductResource\\Pages\\ManageVariants',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Vendors\\Resources\\ProductResource\\Pages\\ManageVariants',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ManageVariants',
                 ],
             ],
             'inventory:quantities' => [
@@ -90,10 +100,22 @@ class TableColumnManagerService
             ],
             'inventory:categories' => [
                 'module' => 'Inventario',
-                'label'  => 'Configuraciones: Categorías',
+                'label'  => 'Configuraciones: Categorías (Global)',
                 'tables' => [
                     'Aureus\\InventoriesCustom\\Filament\\Overrides\\ListProductCategoriesWithColor',
                     'Webkul\\Inventory\\Filament\\Clusters\\Configurations\\Resources\\ProductCategoryResource\\Pages\\ListProductCategories',
+                    'Webkul\\Product\\Filament\\Resources\\CategoryResource\\Pages\\ListCategories',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\ProductCategoryResource\\Pages\\ListProductCategories',
+                ],
+            ],
+            'inventory:attributes' => [
+                'module' => 'Inventario',
+                'label'  => 'Configuraciones: Atributos (Global)',
+                'tables' => [
+                    'Webkul\\Inventory\\Filament\\Clusters\\Configurations\\Resources\\ProductAttributeResource\\Pages\\ListProductAttributes',
+                    'Webkul\\Product\\Filament\\Resources\\AttributeResource\\Pages\\ListAttributes',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\ProductAttributeResource\\Pages\\ListProductAttributes',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Configurations\\Resources\\AttributeResource\\Pages\\ListAttributes',
                 ],
             ],
             'inventory:warehouses' => [
@@ -128,11 +150,42 @@ class TableColumnManagerService
                     'Webkul\\Invoice\\Filament\\Clusters\\Vendors\\Resources\\PaymentResource\\Pages\\ListPayments',
                 ],
             ],
+            'invoices:taxes' => [
+                'module' => 'Facturas',
+                'label'  => 'Configuraciones: Impuestos · Grupos',
+                'tables' => [
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\TaxResource\\Pages\\ListTaxes',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\TaxGroupResource\\Pages\\ListTaxGroups',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Configurations\\Resources\\TaxResource\\Pages\\ListTaxes',
+                ],
+            ],
+            'invoices:currencies' => [
+                'module' => 'Facturas',
+                'label'  => 'Configuraciones: Monedas',
+                'tables' => [
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\CurrencyResource\\Pages\\ListCurrencies',
+                ],
+            ],
+            'invoices:payment_terms' => [
+                'module' => 'Facturas',
+                'label'  => 'Configuraciones: Términos de pago',
+                'tables' => [
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\PaymentTermResource\\Pages\\ListPaymentTerms',
+                ],
+            ],
+            'invoices:bank_accounts' => [
+                'module' => 'Facturas',
+                'label'  => 'Configuraciones: Cuentas bancarias',
+                'tables' => [
+                    'Webkul\\Invoice\\Filament\\Clusters\\Configuration\\Resources\\BankAccountResource\\Pages\\ListBankAccounts',
+                ],
+            ],
             'pos:orders' => [
                 'module' => 'Punto de venta',
                 'label'  => 'Pedidos: Pedidos del POS',
                 'tables' => [
                     'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\OrderResource\\Pages\\ListOrders',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\SessionResource\\Pages\\ManageOrders',
                 ],
             ],
             'pos:sessions' => [
@@ -142,19 +195,52 @@ class TableColumnManagerService
                     'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\SessionResource\\Pages\\ListSessions',
                 ],
             ],
-            'pos:products' => [
+            'pos:payments' => [
                 'module' => 'Punto de venta',
-                'label'  => 'Productos: Productos del POS',
+                'label'  => 'Pedidos: Pagos del POS',
                 'tables' => [
-                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Products\\Resources\\ProductResource\\Pages\\ListProducts',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\PaymentResource\\Pages\\ListPayments',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\SessionResource\\Pages\\ManagePayments',
+                ],
+            ],
+            'pos:payment_methods' => [
+                'module' => 'Punto de venta',
+                'label'  => 'Configuraciones: Métodos de pago',
+                'tables' => [
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Configurations\\Resources\\PaymentMethodResource\\Pages\\ListPaymentMethods',
+                ],
+            ],
+            'pos:configs' => [
+                'module' => 'Punto de venta',
+                'label'  => 'Configuraciones: Puntos de venta (Cajas)',
+                'tables' => [
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Configurations\\Resources\\ConfigResource\\Pages\\ListConfigs',
+                ],
+            ],
+            'pos:categories' => [
+                'module' => 'Punto de venta',
+                'label'  => 'Configuraciones: Categorías POS',
+                'tables' => [
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Configurations\\Resources\\CategoryResource\\Pages\\ListCategories',
+                ],
+            ],
+            'pos:printers' => [
+                'module' => 'Punto de venta',
+                'label'  => 'Configuraciones: Impresoras',
+                'tables' => [
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\PrinterResource\\Pages\\ListPrinters',
                 ],
             ],
             'contacts:partners' => [
                 'module' => 'Contacto',
-                'label'  => 'Contactos: Listado',
+                'label'  => 'Contactos: Listado (Global · Clientes · Proveedores)',
                 'tables' => [
                     'Aureus\\ContactsCustom\\Filament\\Pages\\RetailListPartners',
+                    'Aureus\\PosModern\\Filament\\Overrides\\PosListCustomersClean',
                     'Webkul\\Contact\\Filament\\Resources\\PartnerResource\\Pages\\ListPartners',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Customers\\Resources\\CustomerResource\\Pages\\ListCustomers',
+                    'Webkul\\Invoice\\Filament\\Clusters\\Vendors\\Resources\\VendorResource\\Pages\\ListVendors',
+                    'Webkul\\PointOfSale\\Filament\\Admin\\Clusters\\Orders\\Resources\\CustomerResource\\Pages\\ListCustomers',
                 ],
             ],
         ];
@@ -223,6 +309,63 @@ class TableColumnManagerService
                 static::collectLeafColumns($item->getComponents(), $result);
             }
         }
+    }
+
+    public static function normalizeColumnLabel(string $name, string $label, ?string $currencySymbol = null, ?string $tableKey = null): string
+    {
+        $trimmed = trim($label);
+        $lower = mb_strtolower($trimmed);
+
+        $isProductContext = $tableKey === null
+            ? false
+            : in_array(static::resolveCanonicalTableKey($tableKey), ['inventory:products', 'inventory:variants', 'inventory:quantities'], true);
+
+        if ($name === 'images' || in_array($lower, ['imágenes', 'imagenes', 'imagen'], true)) {
+            return 'Img';
+        }
+        if ($name === 'on_hand' || in_array($lower, ['disponible', 'cantidad disponible'], true)) {
+            return 'Disp.';
+        }
+        if ($name === 'forecasted' || $lower === 'previsto') {
+            return 'Prev.';
+        }
+        if ($name === 'code' || in_array($lower, ['código', 'codigo'], true) || ($name === 'reference' && $isProductContext)) {
+            return 'Cod';
+        }
+        if ($name === 'reference' && ! $isProductContext) {
+            return $trimmed !== '' ? $trimmed : 'Referencia';
+        }
+        if ($name === 'barcode' || in_array($lower, ['código de barras', 'codigo de barras', 'barcode', 'barras', 'cod. barras'], true)) {
+            return 'Cod. Barras';
+        }
+        if ($name === 'combinations' || $lower === 'valores de variante') {
+            return 'Variante';
+        }
+        if ($name === 'payment_state' || $lower === 'payment state') {
+            return 'Estado de pago';
+        }
+        if ($name === 'role_badge' || $lower === 'role badge') {
+            return 'Rol';
+        }
+        if ($name === 'cost' || in_array($lower, ['cost', 'costo unitario'], true)) {
+            return $currencySymbol ? "Costo {$currencySymbol}" : 'Costo';
+        }
+        if ($name === 'price' || in_array($lower, ['price', 'precio de venta'], true)) {
+            return $currencySymbol ? "Precio {$currencySymbol}" : 'Precio';
+        }
+        if ($name === 'total_costo') {
+            return $currencySymbol ? "Total Costo {$currencySymbol}" : 'Total Costo';
+        }
+        if ($name === 'total_venta') {
+            return $currencySymbol ? "Total Venta {$currencySymbol}" : 'Total Venta';
+        }
+
+        // Limpiar paréntesis de moneda cuando hay símbolo dinámico
+        if ($currencySymbol) {
+            $trimmed = str_replace(["({$currencySymbol})"], $currencySymbol, $trimmed);
+        }
+
+        return $trimmed !== '' ? $trimmed : $name;
     }
 
     public static function resolveCanonicalTableKey(string $tableKey): string

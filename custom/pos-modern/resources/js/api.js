@@ -61,6 +61,25 @@ export const api = {
             method: 'POST',
             body: JSON.stringify(payload),
         }),
+    uploadAvatar: async (file) => {
+        const fd = new FormData();
+        fd.append('avatar', file);
+        const res = await fetch('/pos-modern/api/profile/avatar', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrf(),
+            },
+            body: fd,
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error(json?.message || `Error HTTP ${res.status}`);
+        }
+        return json;
+    },
     listQuotations: (q = '') => request(`/pos-modern/api/quotations?q=${encodeURIComponent(q)}`),
     getQuotation: (id) => request(`/pos-modern/api/quotations/${id}`),
     createQuotation: (payload) =>
@@ -69,7 +88,7 @@ export const api = {
             body: JSON.stringify(payload),
         }),
     getSessionOrders: (sessionId, search = '') =>
-        request(`/pos/till/sessions/${sessionId}/orders?search=${encodeURIComponent(search)}`),
+        request(`/pos-modern/api/sessions/${sessionId}/orders?search=${encodeURIComponent(search)}`),
     getRefundableLines: (orderId) =>
         request(`/pos/till/orders/${orderId}/refundable-lines`),
     createRefund: (orderId, quantities) =>
@@ -89,4 +108,11 @@ export const api = {
             method: 'POST',
             body: JSON.stringify({ cash_balance_end_real: Number(cashEndReal || 0), closing_notes: notes }),
         }),
+    listApprovals: () => request('/pos-modern/api/approvals'),
+    createApproval: (payload) =>
+        request('/pos-modern/api/approvals', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        }),
+    getOrderDetail: (orderId) => request(`/pos-modern/api/orders/${orderId}`),
 };

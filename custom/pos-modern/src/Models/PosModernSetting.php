@@ -23,6 +23,15 @@ class PosModernSetting extends Model
         'allow_manual_discount',
         'require_pin_for_manual_discount',
         'supervisor_pin_hash',
+        'receipt_footer_message',
+        'receipt_format',
+        'default_customer_id',
+        'default_payment_method_id',
+        'low_stock_threshold',
+        'ghost_out_of_stock',
+        'require_admin_for_refunds',
+        'require_opening_cash',
+        'require_closing_cash',
     ];
 
     protected $casts = [
@@ -31,6 +40,11 @@ class PosModernSetting extends Model
         'allow_quotation_mode'            => 'boolean',
         'allow_manual_discount'           => 'boolean',
         'require_pin_for_manual_discount' => 'boolean',
+        'low_stock_threshold'             => 'integer',
+        'ghost_out_of_stock'              => 'boolean',
+        'require_admin_for_refunds'       => 'boolean',
+        'require_opening_cash'            => 'boolean',
+        'require_closing_cash'            => 'boolean',
     ];
 
     protected $hidden = [

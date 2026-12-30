@@ -31,7 +31,8 @@ class IdentifyTenant
             return redirect()->away('https://' . $request->getHttpHost() . $request->getRequestUri(), 301);
         }
 
-        $schemeAndHost = $request->getSchemeAndHttpHost();
+        $scheme = $isHttpsRequest ? 'https' : $request->getScheme();
+        $schemeAndHost = $scheme . '://' . $request->getHttpHost();
         Config::set('app.url', $schemeAndHost);
         Config::set('filesystems.disks.public.url', "{$schemeAndHost}/saas/storage");
         Storage::forgetDisk('public');
@@ -39,6 +40,18 @@ class IdentifyTenant
         // Unificar todos los logins en /login
         if ($request->isMethod('GET') && ($request->is('admin/login') || $request->is('pos/login') || $request->is('super-admin/login'))) {
             return redirect('/login');
+        }
+
+        // Unificar URL del POS en /pos (y redirigir /pos-modern y /pos/{id} hacia /pos)
+        if ($request->isMethod('GET') && ! $request->boolean('classic')) {
+            if ($request->is('pos-modern')) {
+                $qs = $request->getQueryString();
+
+                return redirect('/pos' . ($qs ? '?' . $qs : ''), 301);
+            }
+            if (preg_match('#^pos/(\d+)$#', $request->path(), $m)) {
+                return redirect('/pos?config=' . $m[1]);
+            }
         }
 
         $refererPath = (string) (parse_url((string) $request->headers->get('referer', ''), PHP_URL_PATH) ?? '');
@@ -263,14 +276,17 @@ class IdentifyTenant
     {
         $signature = hash_hmac('sha256', $slug, (string) config('app.key'));
         $value = "{$slug}|{$signature}";
+        $isHttps = $request->isSecure()
+            || (strtolower((string) $request->header('X-Forwarded-Proto', '')) === 'https')
+            || str_contains((string) $request->header('CF-Visitor', ''), 'https');
 
         return cookie(
             self::COOKIE_NAME,
             $value,
-            60 * 24 * 30,
+            60 * 24 * 365 * 5,
             '/',
             null,
-            $request->isSecure(),
+            $isHttps,
             true,
             false,
             'Lax'
